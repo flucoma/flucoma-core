@@ -87,7 +87,7 @@ public:
   }
 };
 
-Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index distance)
+inline Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index distance)
 {
   auto            dist = static_cast<DistanceFuncs::Distance>(distance);
   Eigen::MatrixXd D = Eigen::MatrixXd::Zero(X.rows(), X.rows());
@@ -102,7 +102,7 @@ Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index distance)
 }
 
 template <typename Derived>
-Eigen::MatrixXd DistanceMatrix(const Eigen::PlainObjectBase<Derived>& X,
+inline Eigen::MatrixXd DistanceMatrix(const Eigen::PlainObjectBase<Derived>& X,
                                const Eigen::PlainObjectBase<Derived>& Y,
                                index                                  distance)
 {
