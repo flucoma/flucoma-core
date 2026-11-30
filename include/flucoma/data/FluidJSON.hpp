@@ -52,7 +52,7 @@ inline bool check_json(const nlohmann::json &j,
 namespace impl {
 
 template <typename T, typename Validator>
-inline void from_json(const nlohmann::json &j, FluidTensor<T, 1>& t, Validator&& validate)
+void from_json(const nlohmann::json &j, FluidTensor<T, 1>& t, Validator&& validate)
 {
   using namespace nlohmann;
   if((t.size() > 1 && !j.is_array()) || (j.size() < asUnsigned(t.size()))) return;
@@ -63,7 +63,7 @@ inline void from_json(const nlohmann::json &j, FluidTensor<T, 1>& t, Validator&&
 } //impl
 
 template <typename T>
-inline void from_json(const nlohmann::json &j, FluidTensor<T, 1> &t) {
+void from_json(const nlohmann::json &j, FluidTensor<T, 1> &t) {
   impl::from_json(j, t, [](const auto& x){ return x.is_number(); });
 }
 
@@ -72,17 +72,17 @@ inline void from_json(const nlohmann::json &j, FluidTensor<std::string, 1> &t) {
 }
 
 template <typename T>
-inline void to_json(nlohmann::json &j, const FluidTensorView<T, 1> &t) {
+void to_json(nlohmann::json &j, const FluidTensorView<T, 1> &t) {
   j = std::vector<T>(t.begin(), t.end());
 }
 
 template <typename T>
-inline void to_json(nlohmann::json &j, const FluidTensorView<const T, 1> &t) {
+void to_json(nlohmann::json &j, const FluidTensorView<const T, 1> &t) {
   j = std::vector<T>(t.begin(), t.end());
 }
 
 template <typename T>
-inline void from_json(const nlohmann::json &j, FluidTensor<T, 2> &t) {
+void from_json(const nlohmann::json &j, FluidTensor<T, 2> &t) {
   if (j.size() > 0) {
     auto result = FluidTensor<T, 2>(asSigned(j.size()), asSigned(j[0].size()));
     FluidTensor<T, 1> tmp(asSigned(j[0].size()));
@@ -95,7 +95,7 @@ inline void from_json(const nlohmann::json &j, FluidTensor<T, 2> &t) {
 }
 
 template <typename T>
-inline void to_json(nlohmann::json &j, const FluidTensorView<T, 2> &t) {
+void to_json(nlohmann::json &j, const FluidTensorView<T, 2> &t) {
   for (index i = 0; i < t.rows(); i++) {
     j.push_back(t.row(i));
   }
@@ -103,7 +103,7 @@ inline void to_json(nlohmann::json &j, const FluidTensorView<T, 2> &t) {
 
 // FluidDataSet
 template <typename T>
-inline void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
+void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
   auto ids = ds.getIds();
   auto data = ds.getData();
   j["cols"] = ds.pointSize();
@@ -113,7 +113,7 @@ inline void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds
 }
 
 template <typename T>
-inline bool check_json(const nlohmann::json &j,
+bool check_json(const nlohmann::json &j,
                 const FluidDataSet<std::string, T, 1> &) {
   return fluid::check_json(j,
     {"data", "cols"},
@@ -122,7 +122,7 @@ inline bool check_json(const nlohmann::json &j,
 }
 
 template <typename T>
-inline void from_json(const nlohmann::json &j, FluidDataSet<std::string, T, 1> &ds) {
+void from_json(const nlohmann::json &j, FluidDataSet<std::string, T, 1> &ds) {
   auto rows = j.at("data");
   index pointSize = j.at("cols").get<index>();
   ds.resize(pointSize);

@@ -102,7 +102,7 @@ inline Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index dista
 }
 
 template <typename Derived>
-inline Eigen::MatrixXd DistanceMatrix(const Eigen::PlainObjectBase<Derived>& X,
+Eigen::MatrixXd DistanceMatrix(const Eigen::PlainObjectBase<Derived>& X,
                                const Eigen::PlainObjectBase<Derived>& Y,
                                index                                  distance)
 {
