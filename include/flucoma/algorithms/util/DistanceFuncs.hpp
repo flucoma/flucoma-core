@@ -87,7 +87,7 @@ public:
   }
 };
 
-Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index distance)
+inline Eigen::MatrixXd DistanceMatrix(Eigen::Ref<Eigen::MatrixXd> X, index distance)
 {
   auto            dist = static_cast<DistanceFuncs::Distance>(distance);
   Eigen::MatrixXd D = Eigen::MatrixXd::Zero(X.rows(), X.rows());

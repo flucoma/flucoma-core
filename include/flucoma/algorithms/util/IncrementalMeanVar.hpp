@@ -6,7 +6,7 @@ namespace fluid {
 namespace algorithm {
 namespace _impl {
 
-index incrementalMeanVariance(const Eigen::Ref<Eigen::ArrayXXd> data,
+inline index incrementalMeanVariance(const Eigen::Ref<Eigen::ArrayXXd> data,
                               index                             lastSampleCount,
                               Eigen::Ref<Eigen::ArrayXd>        mean,
                               Eigen::Ref<Eigen::ArrayXd>        var)

@@ -33,7 +33,7 @@ namespace _impl::kmeans_init {
 /// @param input input data
 /// @param k number of clusters
 /// @return a 2D Eigen array of means
-auto randomPartition(const Eigen::MatrixXd& input, index k, index seed)
+inline auto randomPartition(const Eigen::MatrixXd& input, index k, index seed)
 {
   // Means come from randomly assigning points and taking average
   std::random_device              rd;
@@ -56,7 +56,7 @@ auto randomPartition(const Eigen::MatrixXd& input, index k, index seed)
 /// @param input input data
 /// @param k number of clusters
 /// @return 2D Eigen expression of sampled input points
-auto randomPoints(const Eigen::MatrixXd& input, index k, index seed)
+inline auto randomPoints(const Eigen::MatrixXd& input, index k, index seed)
 {
   // Means come from k random points 
   std::random_device              rd;
@@ -69,7 +69,7 @@ auto randomPoints(const Eigen::MatrixXd& input, index k, index seed)
   return input(rows, Eigen::all);
 }
 
-auto squareEuclidiean = [](Eigen::Ref<const Eigen::MatrixXd> const& a,
+inline auto squareEuclidiean = [](Eigen::Ref<const Eigen::MatrixXd> const& a,
                            Eigen::Ref<const Eigen::MatrixXd> const& b) {
   double          a_sqnorm = a.squaredNorm();
   double          b_sqnorm = b.squaredNorm();
@@ -79,7 +79,7 @@ auto squareEuclidiean = [](Eigen::Ref<const Eigen::MatrixXd> const& a,
   return result;
 };
 
-auto squareCosine = [](Eigen::Ref<const Eigen::MatrixXd> const& a,
+inline auto squareCosine = [](Eigen::Ref<const Eigen::MatrixXd> const& a,
                        Eigen::Ref<const Eigen::MatrixXd> const& b) {
   return (1.0 - (a * b.transpose()).array()).pow(2);
 };
