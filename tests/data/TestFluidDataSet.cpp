@@ -4,6 +4,7 @@
 #include <flucoma/data/FluidTensor.hpp> 
 #include <flucoma/data/FluidMeta.hpp> 
 #include <flucoma/data/FluidDataSet.hpp> 
+#include <flucoma/data/FluidJSON.hpp>
 #include <catch2/catch_all.hpp> 
 
 #include <array>
@@ -151,6 +152,38 @@ TEST_CASE("FluidDataSet can have points removed","[FluidDataSet]")
     CHECK(d.getData().size() == 5); 
     CHECK(d.update(labels(0),points.row(0)) == false); 
     CHECK(d.get(labels(0),output) == false);
+}
+
+TEST_CASE("FluidDataSet survives a round trip through JSON","[FluidDataSet]")
+{
+    FluidTensor<int, 2> points{{0,1,2,3,4},{5,6,7,8,9}};
+    FluidTensor<std::string,1> labels{"zero","one"};
+    DataSet src(labels, points);
+    nlohmann::json j = src;
+
+    // as DataClient::read() and load() do
+    REQUIRE(fluid::check_json(j, src));
+    auto dst = j.get<DataSet>();
+    CHECK(dst.size() == 2);
+    CHECK(dst.dims() == 5);
+
+    FluidTensor<int, 1> output(5);
+    CHECK(dst.get(labels(0),output) == true);
+    REQUIRE_THAT(output,Catch::Matchers::RangeEquals(points.row(0)));
+    CHECK(dst.get(labels(1),output) == true);
+    REQUIRE_THAT(output,Catch::Matchers::RangeEquals(points.row(1)));
+}
+
+TEST_CASE("FluidDataSet survives a round trip through JSON when empty","[FluidDataSet]")
+{
+    DataSet src(5);
+    nlohmann::json j = src;
+
+    // as DataClient::read() and load() do
+    REQUIRE(fluid::check_json(j, src));
+    auto dst = j.get<DataSet>();
+    CHECK(dst.size() == 0);
+    CHECK(dst.dims() == 5);
 }
 
 TEST_CASE("FluidDataSet prints consistent summaries for approval","[FluidDataSet]")

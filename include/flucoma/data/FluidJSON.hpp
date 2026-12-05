@@ -14,7 +14,9 @@
 #include "../algorithms/public/UMAP.hpp"
 #include "../algorithms/public/Standardization.hpp"
 #include "../algorithms/public/LabelSetEncoder.hpp"
+#include <algorithm>
 #include <fstream>
+#include <limits>
 #include <nlohmann/json.hpp>
 
 namespace fluid {
@@ -107,6 +109,7 @@ void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
   auto ids = ds.getIds();
   auto data = ds.getData();
   j["cols"] = ds.pointSize();
+  j["data"] = nlohmann::json::object();
   for (index r = 0; r < ds.size(); r++) {
     j["data"][ids[r]] = data.row(r);
   }
