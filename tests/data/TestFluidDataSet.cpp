@@ -186,6 +186,49 @@ TEST_CASE("FluidDataSet survives a round trip through JSON when empty","[FluidDa
     CHECK(dst.dims() == 5);
 }
 
+TEST_CASE("FluidDataSet loads JSON without \"data\" as empty","[FluidDataSet]")
+{
+    // as to_json wrote a DataSet with no points before it always wrote "data"
+    nlohmann::json j{{"cols", 3}};
+
+    // as DataClient::read() and load() do
+    REQUIRE(fluid::check_json(j, DataSet()));
+    auto d = j.get<DataSet>();
+    CHECK(d.size() == 0);
+    CHECK(d.dims() == 3);
+}
+
+TEST_CASE("FluidDataSet refuses JSON without numeric \"cols\" or with \"data\" that isn't an object","[FluidDataSet]")
+{
+    using json = nlohmann::json;
+    auto j = GENERATE(json{{"data", json::object()}},
+                      json{{"cols", "3"}, {"data", json::object()}},
+                      json{{"cols", 3}, {"data", json::array()}},
+                      json{{"cols", 3}, {"data", nullptr}},
+                      json::array(), json(3));
+    CAPTURE(j.dump());
+    CHECK_FALSE(fluid::check_json(j, DataSet()));
+}
+
+TEST_CASE("FluidDataSet loads JSON with a point given as an object without throwing","[FluidDataSet]")
+{
+    // a point is an array of values, or for one value the value itself: one
+    // given as an object is malformed, which mustn't throw, whatever the width
+    auto cols = GENERATE(0, 1, 2);
+    CAPTURE(cols);
+    const std::vector<int> sevens(static_cast<std::size_t>(cols), 7);
+    nlohmann::json j{{"cols", cols}};
+    j["data"]["a"] = sevens;
+    j["data"]["b"] = {{"k", 1}};
+
+    REQUIRE(fluid::check_json(j, DataSet()));
+    DataSet d;
+    REQUIRE_NOTHROW(j.get_to(d));
+    FluidTensor<int, 1> a(cols);
+    CHECK(d.get("a", a));
+    CHECK_THAT(a, Catch::Matchers::RangeEquals(sevens));
+}
+
 TEST_CASE("FluidDataSet prints consistent summaries for approval","[FluidDataSet]")
 {
     using namespace ApprovalTests; 

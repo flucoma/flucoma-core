@@ -57,7 +57,12 @@ template <typename T, typename Validator>
 void from_json(const nlohmann::json &j, FluidTensor<T, 1>& t, Validator&& validate)
 {
   using namespace nlohmann;
-  if((t.size() > 1 && !j.is_array()) || (j.size() < asUnsigned(t.size()))) return;
+  // a point is an array of values, or for one value the value itself: leave t
+  // as it is for anything else, such as an object, whose iterators can't be
+  // offset as below
+  if (j.is_object() || (t.size() > 1 && !j.is_array()) ||
+      (j.size() < asUnsigned(t.size())))
+    return;
   for(auto&& el:j)if(!validate(el)) return;
   std::transform(j.begin(), j.begin() + t.size(), t.begin(), [](const json& x)
   {return x.get<T>();});
@@ -103,6 +108,18 @@ void to_json(nlohmann::json &j, const FluidTensorView<T, 2> &t) {
   }
 }
 
+namespace impl {
+
+// The JSON of a DataSet: "cols", a number, and "data", an object
+// of its points. "data" may be missing: to_json left it out when
+// there were none, before it always wrote it.
+inline bool checkDataJSON(const nlohmann::json &j) {
+  return fluid::check_json(j, {"cols"}, {JSONTypes::NUMBER}) &&
+         (!j.contains("data") || j.at("data").is_object());
+}
+
+} // namespace impl
+
 // FluidDataSet
 template <typename T>
 void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
@@ -118,17 +135,15 @@ void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
 template <typename T>
 bool check_json(const nlohmann::json &j,
                 const FluidDataSet<std::string, T, 1> &) {
-  return fluid::check_json(j,
-    {"data", "cols"},
-    {JSONTypes::OBJECT, JSONTypes::NUMBER}
-  );
+  return impl::checkDataJSON(j);
 }
 
 template <typename T>
 void from_json(const nlohmann::json &j, FluidDataSet<std::string, T, 1> &ds) {
-  auto rows = j.at("data");
   index pointSize = j.at("cols").get<index>();
   ds.resize(pointSize);
+  if (!j.contains("data")) return; // no points
+  auto rows = j.at("data");
   FluidTensor<T, 1> tmp(pointSize);
   for (auto r = rows.begin(); r != rows.end(); ++r) {
     r.value().get_to(tmp);
