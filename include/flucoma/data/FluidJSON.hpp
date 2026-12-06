@@ -293,17 +293,73 @@ inline void to_json(nlohmann::json &j, const KDTree &tree) {
   j["ids"] = FluidTensorView<std::string, 1>(treeData.ids);
 }
 
-inline bool check_json(const nlohmann::json &j, const KDTree &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "data", "tree", "ids"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,
-      JSONTypes::ARRAY, JSONTypes::ARRAY, JSONTypes::ARRAY
+// The most levels the "tree" of a KDTree's JSON may have, as unflatten(),
+// flatten() and kNearest() recurse through them: KDTree() halves its points
+// at each level, making at most 63 for any number of them an index holds
+constexpr index maxKDTreeDepth = 64;
+
+// Whether t is the "tree" of a KDTree of rows points, as toFlat() writes it:
+// for each point in turn, the points of its left and right children, or -1
+// for none. Each child comes after its parent, as toFlat() numbers them so,
+// and every point but the first has exactly one parent, so that unflatten()
+// reaches each point once, from the first. A tree of no points is null or an
+// empty array, as impl::isEmptyJSON() allows it.
+inline bool isKDTreeJSON(const nlohmann::json &t, index rows) {
+  if (rows == 0) return fluid::impl::isEmptyJSON(t);
+  if (!t.is_array() || t.size() != asUnsigned(rows)) return false;
+  std::vector<index> depth(asUnsigned(rows), 0); // 0 until a parent is seen
+  depth[0] = 1;
+  for (index i = 0; i < rows; i++) {
+    const nlohmann::json &children = t[asUnsigned(i)];
+    // every point before i, which could be its parent, has been seen
+    if (depth[asUnsigned(i)] == 0 || !children.is_array() ||
+        children.size() != 2)
+      return false;
+    for (const nlohmann::json &child : children) {
+      if (child.is_number() && child == -1) continue;
+      if (!fluid::impl::isIndexJSON(child, rows - 1)) return false;
+      auto c = asUnsigned(child.get<index>());
+      if (c <= asUnsigned(i) || depth[c] != 0 ||
+          depth[asUnsigned(i)] == maxKDTreeDepth)
+        return false;
+      depth[c] = depth[asUnsigned(i)] + 1;
     }
-  );
+  }
+  return true;
+}
+
+// A tree's JSON, as to_json writes it: "rows" points of "cols" values in
+// "data", their "ids", which must be unique strings (from_json leaves those
+// it lacks empty), and its "tree" of them, as isKDTreeJSON() allows it. A tree
+// of no points, as KDTree() and clear() leave it, writes "tree" and "data" as
+// null: it loads as an unfitted tree, as every client refuses to fit a tree
+// to an empty DataSet.
+inline bool check_json(const nlohmann::json &j, const KDTree &) {
+  using fluid::impl::areUniqueJSON, fluid::impl::isEmptyJSON,
+      fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON,
+      fluid::impl::isPointJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("data") ||
+      !j.contains("tree") || !j.contains("ids") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  index rows = j.at("rows").get<index>();
+  index cols = j.at("cols").get<index>();
+  if (rows == 0)
+    return isEmptyJSON(j.at("data")) && isEmptyJSON(j.at("tree")) &&
+           isEmptyJSON(j.at("ids"));
+  // kNearest() compares points by one of their values at each level
+  return cols >= 1 && isMatrixJSON<double>(j.at("data"), rows, cols) &&
+         j.at("ids").is_array() && isPointJSON<std::string>(j.at("ids"), rows) &&
+         areUniqueJSON(j.at("ids")) && isKDTreeJSON(j.at("tree"), rows);
 }
 
 inline void from_json(const nlohmann::json &j, KDTree &tree) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted tree, see check_json()
+  {
+    tree.clear();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   KDTree::FlatData treeData(rows, cols);
   j.at("tree").get_to(treeData.tree);
