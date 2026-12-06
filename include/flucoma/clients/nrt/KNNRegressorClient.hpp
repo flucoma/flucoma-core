@@ -13,6 +13,9 @@ under the European Union’s Horizon 2020 research and innovation programme
 #include "DataSetClient.hpp"
 #include "NRTClient.hpp"
 #include "../../algorithms/public/KNNRegressor.hpp"
+#include <algorithm>
+#include <iterator>
+#include <sstream>
 
 namespace fluid {
 namespace client {
@@ -44,7 +47,8 @@ bool check_json(const nlohmann::json& j, const KNNRegressorData&)
                            {JSONTypes::OBJECT, JSONTypes::OBJECT}) &&
          fluid::algorithm::check_json(j.at("tree"), algorithm::KDTree()) &&
          fluid::check_json(j.at("target"),
-                           FluidDataSet<std::string, double, 1>());
+                           FluidDataSet<std::string, double, 1>()) &&
+         fluid::algorithm::treeHasIdsOf(j.at("tree"), j.at("target"));
 }
 
 void from_json(const nlohmann::json& j, KNNRegressorData& data)
@@ -111,11 +115,23 @@ public:
     if (!datasetClientPtr) return Error<string>(NoDataSet);
     auto dataSet = datasetClientPtr->getDataSet();
     if (dataSet.size() == 0) return Error<string>(EmptyDataSet);
+    // a KDTree splits points by their values, and holds none of no values
+    if (dataSet.pointSize() == 0) return Error<string>(SmallDim);
     auto targetClientPtr = targetClient.get().lock();
     if (!targetClientPtr) return Error<string>(NoDataSet);
     auto target = targetClientPtr->getDataSet();
     if (target.size() == 0) return Error<string>(EmptyDataSet);
     if (dataSet.size() != target.size()) return Error<string>(SizesDontMatch);
+    // predicting looks up the target of each neighbour the tree finds
+    if (auto missingIDs = dataSet.checkIDs(target); missingIDs.size() > 0)
+    {
+      std::ostringstream oss;
+      oss << "Can't train because these IDs are missing from the output data: ";
+      std::copy(missingIDs.begin(), missingIDs.end() - 1,
+                std::ostream_iterator<std::string>(oss, ","));
+      oss << missingIDs.back();
+      return Error<string>(oss.str());
+    }
     mAlgorithm.tree = algorithm::KDTree{dataSet};
     mAlgorithm.target = target;
     mAlgorithm = {mAlgorithm.tree, mAlgorithm.target};

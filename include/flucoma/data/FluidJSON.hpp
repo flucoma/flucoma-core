@@ -368,6 +368,19 @@ inline void from_json(const nlohmann::json &j, KDTree &tree) {
   tree.fromFlat(treeData);
 }
 
+// Whether the JSON of a tree and that of a DataSet, as their check_json()
+// accepts them, hold the same ids, as a KNN model's tree and labels or targets
+// must: predicting looks up those of each neighbour the tree finds
+inline bool treeHasIdsOf(const nlohmann::json &tree,
+                         const nlohmann::json &dataSet) {
+  std::vector<std::string> treeIds, setIds;
+  for (auto &id : tree.at("ids")) treeIds.push_back(id.get<std::string>());
+  std::sort(treeIds.begin(), treeIds.end());
+  if (dataSet.contains("data"))
+    for (auto &item : dataSet.at("data").items()) setIds.push_back(item.key());
+  return treeIds == setIds; // in order: nlohmann::json keeps keys sorted
+}
+
 // KMeans
 inline void to_json(nlohmann::json &j, const KMeans &kmeans) {
   RealMatrix means(kmeans.getK(), kmeans.dims());
@@ -377,15 +390,30 @@ inline void to_json(nlohmann::json &j, const KMeans &kmeans) {
   j["cols"] = means.cols();
 }
 
+// The JSON of a KMeans or SKMeans, as to_json writes it: "rows" means of
+// "cols" values in "means". Their values may be none, as those of a model
+// fitted to points of no values are. An unfitted model, which has no means,
+// writes "means" as null: it loads as an unfitted model.
+inline bool checkMeansJSON(const nlohmann::json &j) {
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("means") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  return isMatrixJSON<double>(j.at("means"), j.at("rows").get<index>(),
+                              j.at("cols").get<index>());
+}
+
 inline bool check_json(const nlohmann::json &j, const KMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
+  return checkMeansJSON(j);
 }
 
 inline void from_json(const nlohmann::json &j, KMeans &kmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    kmeans = KMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
@@ -402,20 +430,42 @@ inline void to_json(nlohmann::json &j, const SKMeans &skmeans) {
 }
 
 inline bool check_json(const nlohmann::json &j, const SKMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
+  return checkMeansJSON(j);
 }
 
 inline void from_json(const nlohmann::json &j, SKMeans &skmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    skmeans = SKMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
   skmeans.setMeans(means);
 }
 
+
+// The JSON of a scaler, as to_json writes it: "cols", a whole number, and in
+// each of the given keys a vector of "cols" values, and in each of the other
+// given keys a number. An unfitted scaler has no values, and writes "cols" as
+// 0: it loads as an unfitted scaler.
+inline bool checkScalerJSON(const nlohmann::json &j,
+                            std::initializer_list<const char *> vectors,
+                            std::initializer_list<const char *> numbers) {
+  using fluid::impl::isIndexJSON, fluid::impl::isPointJSON;
+  if (!j.contains("cols") || !isIndexJSON(j.at("cols"))) return false;
+  index cols = j.at("cols").get<index>();
+  return std::all_of(vectors.begin(), vectors.end(),
+                     [&j, cols](const char *key) {
+                       return j.contains(key) &&
+                              isPointJSON<double>(j.at(key), cols);
+                     }) &&
+         std::all_of(numbers.begin(), numbers.end(), [&j](const char *key) {
+           return j.contains(key) && j.at(key).is_number();
+         });
+}
 
 // Normalize
 inline void to_json(nlohmann::json &j, const Normalization &normalization) {
@@ -431,16 +481,16 @@ inline void to_json(nlohmann::json &j, const Normalization &normalization) {
 }
 
 inline bool check_json(const nlohmann::json &j, const Normalization &) {
-  return fluid::check_json(j,
-    {"cols", "data_min", "data_max", "min", "max"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
+  return checkScalerJSON(j, {"data_min", "data_max"}, {"min", "max"});
 }
 
 inline void from_json(const nlohmann::json &j, Normalization &normalization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    normalization = Normalization();
+    return;
+  }
   RealVector dataMin(cols);
   RealVector dataMax(cols);
   j.at("data_min").get_to(dataMin);
@@ -470,17 +520,17 @@ inline void to_json(nlohmann::json &j, const RobustScaling &robustScaling) {
 }
 
 inline bool check_json(const nlohmann::json &j, const RobustScaling &) {
-  return fluid::check_json(j,
-    {"cols", "median", "range", "data_low", "data_high","low", "high"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
+  return checkScalerJSON(j, {"median", "range", "data_low", "data_high"},
+                         {"low", "high"});
 }
 
 inline void from_json(const nlohmann::json &j, RobustScaling &robustScaling) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    robustScaling = RobustScaling();
+    return;
+  }
   RealVector median(cols);
   RealVector range(cols);
   RealVector dataLow(cols);
@@ -506,14 +556,16 @@ inline void to_json(nlohmann::json &j, const Standardization &standardization) {
 }
 
 inline bool check_json(const nlohmann::json &j, const Standardization &) {
-  return fluid::check_json(j,
-    {"cols", "mean", "std"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY}
-  );
+  return checkScalerJSON(j, {"mean", "std"}, {});
 }
 
 inline void from_json(const nlohmann::json &j, Standardization &standardization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    standardization = Standardization();
+    return;
+  }
   RealVector mean(cols);
   RealVector std(cols);
   j.at("mean").get_to(mean);
@@ -540,16 +592,42 @@ inline void to_json(nlohmann::json &j, const PCA &pca) {
   j["cols"] = cols;
 }
 
+// A PCA's JSON, as to_json writes it: "bases", "rows" vectors of "cols"
+// values, for the "rows" values of the points it was fitted to and its "cols"
+// components, of which there are at most as many as values, their singular
+// "values", and the points' "mean". "numpoints", the number of points, is
+// missing from files that earlier versions wrote. An unfitted PCA writes
+// "rows" as 0 and "bases" as null: it loads as an unfitted PCA, whatever its
+// "numpoints", which earlier versions left uninitialized.
 inline bool check_json(const nlohmann::json &j, const PCA &) {
-  return fluid::check_json(j,
-    {"rows","cols", "bases", "values", "mean"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY, JSONTypes::ARRAY}
-  );
+  using fluid::impl::isEmptyJSON, fluid::impl::isIndexJSON,
+      fluid::impl::isMatrixJSON, fluid::impl::isPointJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("bases") ||
+      !j.contains("values") || !j.contains("mean") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  index rows = j.at("rows").get<index>();
+  index cols = j.at("cols").get<index>();
+  if (rows == 0)
+    return isEmptyJSON(j.at("bases")) && isEmptyJSON(j.at("values")) &&
+           isEmptyJSON(j.at("mean"));
+  if (j.contains("numpoints") && (!isIndexJSON(j.at("numpoints")) ||
+                                  j.at("numpoints").get<index>() < 1))
+    return false;
+  return cols >= 1 && cols <= rows &&
+         isMatrixJSON<double>(j.at("bases"), rows, cols) &&
+         isPointJSON<double>(j.at("values"), cols) &&
+         isPointJSON<double>(j.at("mean"), rows);
 }
 
 inline void from_json(const nlohmann::json &j, PCA &pca) {
 
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted PCA, see check_json()
+  {
+    pca = PCA();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   index numPoints = 2;// default for backwards compatibility
 
@@ -574,15 +652,28 @@ inline void to_json(nlohmann::json& j, const LabelSetEncoder& lse) {
   j["rows"] = labels.size();
 }
 
+// An encoder's JSON, as to_json writes it: "rows" different strings in
+// "labels". An encoder of no labels, as an unfitted one is, loads as an
+// unfitted encoder.
 inline bool check_json(const nlohmann::json &j, const LabelSetEncoder &) {
-  return fluid::check_json(j,
-    {"rows", "labels", "bases", "mean"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY}
-  );
+  using fluid::impl::areUniqueJSON, fluid::impl::isEmptyJSON,
+      fluid::impl::isIndexJSON;
+  if (!j.contains("rows") || !j.contains("labels") || !isIndexJSON(j.at("rows")))
+    return false;
+  index rows = j.at("rows").get<index>();
+  const nlohmann::json &labels = j.at("labels");
+  if (rows == 0) return isEmptyJSON(labels);
+  return labels.is_array() && labels.size() == asUnsigned(rows) &&
+         areUniqueJSON(labels);
 }
 
 inline void from_json(const nlohmann::json &j, LabelSetEncoder &lse) {
-  index rows = j["rows"].get<index>();
+  index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted encoder, see check_json()
+  {
+    lse.clear();
+    return;
+  }
   FluidTensor<std::string, 1> labels(rows);
   j.at("labels").get_to(labels);
   lse.init(labels);
@@ -699,22 +790,60 @@ inline void to_json(nlohmann::json &j, const UMAP &umap) {
   j["k"] = umap.getK();
 }
 
+// Whether each of the ids of a tree, as its check allows them, is that of a
+// row of n, from "0" to n - 1, written as std::to_string() writes it
+inline bool areRowIdsJSON(const nlohmann::json &ids, index n) {
+  const std::string last = std::to_string(n - 1);
+  return std::all_of(ids.begin(), ids.end(), [&last](const nlohmann::json &id) {
+    if (!id.is_string()) return false;
+    const std::string &s = id.get_ref<const std::string &>();
+    return !s.empty() && (s.size() == 1 || s[0] != '0') &&
+           std::all_of(s.begin(), s.end(),
+                       [](char c) { return c >= '0' && c <= '9'; }) &&
+           (s.size() < last.size() || (s.size() == last.size() && s <= last));
+  });
+}
+
+// A UMAP's JSON, as to_json writes it: the "embedding" of "rows" points in
+// "cols" dimensions, the "tree" of the points it was fitted to, whose ids are
+// their rows in the embedding, as its transforms read them with stoi() to find
+// those, the "k" neighbours they find in it, at least 1 and at most "rows", and
+// "a" and "b". An unfitted UMAP, as clear() leaves one too, writes "rows" as 0,
+// "embedding" as null and a tree of no points: it loads as an unfitted UMAP.
 inline bool check_json(const nlohmann::json &j, const UMAP &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "embedding", "a", "b", "k"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER, JSONTypes::NUMBER}
-  );
+  using fluid::impl::isEmptyJSON, fluid::impl::isIndexJSON,
+      fluid::impl::isMatrixJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("embedding") ||
+      !j.contains("tree") || !j.contains("a") || !j.contains("b") ||
+      !j.contains("k") || !isIndexJSON(j.at("rows")) ||
+      !isIndexJSON(j.at("cols")) || !isIndexJSON(j.at("k")) ||
+      !j.at("a").is_number() || !j.at("b").is_number())
+    return false;
+  const nlohmann::json &tree = j.at("tree");
+  index rows = j.at("rows").get<index>();
+  if (!check_json(tree, KDTree()) || tree.at("rows").get<index>() != rows)
+    return false;
+  if (rows == 0) return isEmptyJSON(j.at("embedding"));
+  index cols = j.at("cols").get<index>();
+  index k = j.at("k").get<index>();
+  return cols >= 1 && k >= 1 && k <= rows &&
+         isMatrixJSON<double>(j.at("embedding"), rows, cols) &&
+         areRowIdsJSON(tree.at("ids"), rows);
 }
 
 inline void from_json(const nlohmann::json &j, UMAP &umap) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted UMAP, see check_json()
+  {
+    umap = UMAP();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix embedding(rows, cols);
   j.at("embedding").get_to(embedding);
   KDTree tree = j.at("tree").get<algorithm::KDTree>();
-  double a = j.at("a").get<index>();
-  double b = j.at("b").get<index>();
+  double a = j.at("a").get<double>();
+  double b = j.at("b").get<double>();
   index k = j.at("k").get<index>();
   umap.init(embedding, tree, k, a, b);
 }

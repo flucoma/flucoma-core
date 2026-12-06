@@ -14,6 +14,7 @@ under the European Union’s Horizon 2020 research and innovation programme
 #include "../../data/TensorTypes.hpp"
 #include <Eigen/Core>
 #include <Eigen/SVD>
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 
@@ -73,21 +74,26 @@ public:
     }
   }
 
+  // Reads one of in's values for each component, from the first, and counts
+  // components it has no value for as 0. Fitted to fewer points than values,
+  // a PCA has fewer components than values
   void inverseProcessFrame(RealVectorView in, RealVectorView out, bool whiten = false) const
   {
     using namespace Eigen;
     using namespace _impl;
     
+    index k = std::min(in.size(), size());
     if(!whiten)
     {
       asEigen<Matrix>(out) =
-          mMean +
-          (asEigen<Matrix>(in).transpose() * mBases.transpose()).transpose();
+          mMean + (asEigen<Matrix>(in).topRows(k).transpose() *
+                   mBases.leftCols(k).transpose())
+                      .transpose();
     }
     else
     {
-      asEigen<Matrix>(out) = mMean +  (asEigen<Matrix>(in).transpose() *
-            (mExplainedVariance.sqrt().matrix().asDiagonal() * mBases.transpose())).transpose();
+      asEigen<Matrix>(out) = mMean +  (asEigen<Matrix>(in).topRows(k).transpose() *
+            (mExplainedVariance.head(k).sqrt().matrix().asDiagonal() * mBases.leftCols(k).transpose())).transpose();
     }    
   }
 
@@ -115,6 +121,8 @@ public:
     return variance / total;
   }
 
+  // Reads one of in's columns for each component, as inverseProcessFrame()
+  // reads values
   void inverseProcess(RealMatrixView in, RealMatrixView out, bool whiten = false) const
   {
     using namespace Eigen;
@@ -122,17 +130,20 @@ public:
     if (in.cols() > dims()) return;
     if (out.cols() < in.cols()) return;
 
+    index k = std::min(in.cols(), size());
     if (!whiten)
       _impl::asEigen<Matrix>(out) =
-          (_impl::asEigen<Matrix>(in) * mBases.transpose()).rowwise() +
+          (_impl::asEigen<Matrix>(in).leftCols(k) *
+           mBases.leftCols(k).transpose())
+              .rowwise() +
           mMean.transpose();
 
     else
     {
       _impl::asEigen<Matrix>(out) =
-          (_impl::asEigen<Matrix>(in) *
-           (mExplainedVariance.sqrt().matrix().asDiagonal() *
-            mBases.transpose()))
+          (_impl::asEigen<Matrix>(in).leftCols(k) *
+           (mExplainedVariance.head(k).sqrt().matrix().asDiagonal() *
+            mBases.leftCols(k).transpose()))
               .rowwise() +
           mMean.transpose();
     }
@@ -158,7 +169,7 @@ public:
   VectorXd mValues;
   ArrayXd  mExplainedVariance;
   VectorXd mMean;
-  index    mNumDataPoints;
+  index    mNumDataPoints{0};
   bool     mInitialized{false};
 };
 }// namespace algorithm
