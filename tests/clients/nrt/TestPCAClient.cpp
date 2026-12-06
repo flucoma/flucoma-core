@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <utility>
 
 using fluid::FluidTensor;
 using fluid::client::DataSetClientRef;
@@ -101,8 +102,10 @@ TEST_CASE("PCAClient inverse-transforms what it transforms", "[PCAClient]")
   fitted.client().setDataSet(dataSet(points));
 
   TestClient<PCAClient> p;
-  p.params.template set<1>(fluid::index(components), nullptr); // numDimensions
-  p.params.template set<2>(fluid::index(whiten), nullptr);
+  fluid::index numDimensions = components;
+  fluid::index whitenState = whiten;
+  p.params.template set<1>(std::move(numDimensions), nullptr); // numDimensions
+  p.params.template set<2>(std::move(whitenState), nullptr); // whitenState ()
   REQUIRE(p.client.fit(InputDataSetClientRef("pcaInverseFitted")).ok());
   REQUIRE(p.client.size().value() == components);
 
