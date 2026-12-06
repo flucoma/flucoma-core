@@ -7,7 +7,6 @@
 #include <flucoma/clients/nrt/FluidSharedInstanceAdaptor.hpp>
 #include <flucoma/data/FluidIndex.hpp>
 #include <flucoma/data/FluidMemory.hpp>
-
 #include <memory>
 #include <numeric>
 #include <string>
@@ -38,8 +37,8 @@ class NamedClient
 
 public:
   explicit NamedClient(const char* name)
-      : mName{name}, mParams{Client::getParameterDescriptors(),
-                             FluidDefaultAllocator()},
+      : mName{name},
+        mParams{Client::getParameterDescriptors(), FluidDefaultAllocator()},
         mShared{named(mParams, name), mContext}
   {}
 
