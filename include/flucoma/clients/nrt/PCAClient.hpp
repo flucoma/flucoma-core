@@ -97,7 +97,9 @@ public:
       if (!mAlgorithm.initialized()) return Error<double>(NoDataFitted);
       if (srcDataSet.pointSize() != mAlgorithm.dims())
         return Error<double>(WrongPointSize);
-      if (srcDataSet.pointSize() < k) return Error<double>(LargeDim);
+      // at most one dimension for each component: fitted to fewer points
+      // than values, a PCA has fewer components than values
+      if (mAlgorithm.size() < k) return Error<double>(LargeDim);
 
       StringVector ids{srcDataSet.getIds()};
       RealMatrix   output(srcDataSet.size(), k);
@@ -124,6 +126,9 @@ public:
       auto srcDataSet = srcPtr->getDataSet();
       if (srcDataSet.size() == 0) return Error<void>(EmptyDataSet);
       if (!mAlgorithm.initialized()) return Error<void>(NoDataFitted);
+      // a value for each component at most, which inverseProcess() reads
+      if (srcDataSet.pointSize() > mAlgorithm.size())
+        return Error<void>(WrongPointSize);
       StringVector ids{srcDataSet.getIds()};
       RealMatrix   paddedInput(srcPtr->size(), mAlgorithm.dims());
       auto         inputData = srcDataSet.getData();
@@ -145,7 +150,7 @@ public:
   {
     index k = get<kNumDimensions>();
     if (k <= 0) return Error(SmallDim);
-    if (k > mAlgorithm.dims()) return Error(LargeDim);
+    if (k > mAlgorithm.size()) return Error(LargeDim); // as in transform()
     if (!mAlgorithm.initialized()) return Error(NoDataFitted);
     InOutBuffersCheck bufCheck(mAlgorithm.dims());
     if (!bufCheck.checkInputs(in.get(), out.get()))
@@ -254,7 +259,7 @@ public:
       algorithm::PCA const& algorithm = PCAPtr->algorithm();
       if (!algorithm.initialized()) return;
       index k = get<kNumDimensions>();
-      if (k <= 0 || k > algorithm.dims()) return;
+      if (k <= 0 || k > algorithm.size()) return; // as in PCAClient
       InOutBuffersCheck bufCheck(algorithm.dims());
       if (!bufCheck.checkInputs(get<kInputBuffer>().get(),
                                 get<kOutputBuffer>().get()))

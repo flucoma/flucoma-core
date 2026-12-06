@@ -15,6 +15,9 @@ under the European Union’s Horizon 2020 research and innovation programme
 #include "NRTClient.hpp"
 #include "../../algorithms/public/KNNClassifier.hpp"
 #include "../../algorithms/public/LabelSetEncoder.hpp"
+#include <algorithm>
+#include <iterator>
+#include <sstream>
 
 namespace fluid {
 namespace client {
@@ -46,7 +49,8 @@ bool check_json(const nlohmann::json& j, const KNNClassifierData&)
                            {JSONTypes::OBJECT, JSONTypes::OBJECT}) &&
          fluid::algorithm::check_json(j.at("tree"), algorithm::KDTree()) &&
          fluid::check_json(j.at("labels"),
-                           FluidDataSet<std::string, std::string, 1>());
+                           FluidDataSet<std::string, std::string, 1>()) &&
+         fluid::algorithm::treeHasIdsOf(j.at("tree"), j.at("labels"));
 }
 
 void from_json(const nlohmann::json& j, KNNClassifierData& data)
@@ -110,16 +114,48 @@ public:
     if (!datasetClientPtr) return Error(NoDataSet);
     auto dataset = datasetClientPtr->getDataSet();
     if (dataset.size() == 0) return Error(EmptyDataSet);
+    // a KDTree splits points by their values, and holds none of no values
+    if (dataset.pointSize() == 0) return Error(SmallDim);
     auto labelsetPtr = labelsetClient.get().lock();
     if (!labelsetPtr) return Error(NoLabelSet);
     auto labelSet = labelsetPtr->getLabelSet();
     if (labelSet.size() == 0) return Error(EmptyLabelSet);
     if (dataset.size() != labelSet.size()) return Error(SizesDontMatch);
+    // predicting looks up the label of each neighbour the tree finds
+    if (auto missingIDs = dataset.checkIDs(labelSet); missingIDs.size() > 0)
+    {
+      std::ostringstream oss;
+      oss << "Can't train because these IDs are missing from the output data: ";
+      std::copy(missingIDs.begin(), missingIDs.end() - 1,
+                std::ostream_iterator<std::string>(oss, ","));
+      oss << missingIDs.back();
+      return Error(oss.str());
+    }
     mAlgorithm.tree = algorithm::KDTree{dataset};
     mAlgorithm.labels = labelSet;
     mAlgorithm = {mAlgorithm.tree, mAlgorithm.labels};
-    mLabelSetEncoder.fit(mAlgorithm.labels);
+    fitEncoder();
     return OK();
+  }
+
+  MessageResult<void> read(string fileName)
+  {
+    auto result = DataClient::read(fileName);
+    if (result.ok()) fitEncoder();
+    return result;
+  }
+
+  MessageResult<void> load(string s)
+  {
+    auto result = DataClient::load(s);
+    if (result.ok()) fitEncoder();
+    return result;
+  }
+
+  MessageResult<void> clear()
+  {
+    mLabelSetEncoder.clear();
+    return DataClient::clear();
   }
 
   MessageResult<string> predictPoint(InputBufferPtr data) const
@@ -195,6 +231,14 @@ public:
   }
 
 private:
+  // Fit the encoder the real-time query maps labels to indices with to the
+  // labels of the model alone, in the order they first appear
+  void fitEncoder()
+  {
+    mLabelSetEncoder.clear();
+    mLabelSetEncoder.fit(mAlgorithm.labels);
+  }
+
   algorithm::LabelSetEncoder mLabelSetEncoder;
 };
 
