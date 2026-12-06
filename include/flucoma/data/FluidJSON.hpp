@@ -608,33 +608,74 @@ inline void to_json(nlohmann::json &j, const MLP &mlp) {
   }
 }
 
-//TODO
+// Whether j is the JSON of an MLP without layers: null, as an unfitted one
+// writes it, or an object of no "layers" or of empty ones
+inline bool isUnfittedMLPJSON(const nlohmann::json &j) {
+  return j.is_null() ||
+         (j.is_object() &&
+          (!j.contains("layers") || fluid::impl::isEmptyJSON(j.at("layers"))));
+}
+
+// An MLP's JSON, as to_json writes it: its "layers", each of "rows" inputs and
+// "cols" outputs, which are the next one's inputs, with its "weights", "rows"
+// vectors of "cols" values, its "biases", "cols" values, and its "activation",
+// a whole number for one of NNActivations::Activation. An unfitted MLP has no
+// layers, and writes null: it loads as an unfitted MLP.
 inline bool check_json(const nlohmann::json &j, const MLP &) {
-  return fluid::check_json(j,
-    {"layers"},
-    {JSONTypes::ARRAY}
-  );
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON,
+      fluid::impl::isPointJSON;
+  constexpr index lastActivation =
+      static_cast<index>(NNActivations::Activation::kTanh);
+  if (isUnfittedMLPJSON(j)) return true;
+  if (!j.is_object() || !j.at("layers").is_array()) return false;
+  index inputs = 0; // of the next layer, from the second
+  for (const nlohmann::json &layer : j.at("layers")) {
+    if (!layer.is_object() || !layer.contains("rows") ||
+        !layer.contains("cols") || !layer.contains("weights") ||
+        !layer.contains("biases") || !layer.contains("activation") ||
+        !isIndexJSON(layer.at("rows")) || !isIndexJSON(layer.at("cols")) ||
+        !isIndexJSON(layer.at("activation"), lastActivation))
+      return false;
+    index rows = layer.at("rows").get<index>();
+    index cols = layer.at("cols").get<index>();
+    if (rows < 1 || cols < 1 || (inputs > 0 && rows != inputs) ||
+        !isMatrixJSON<double>(layer.at("weights"), rows, cols) ||
+        !isPointJSON<double>(layer.at("biases"), cols))
+      return false;
+    inputs = cols;
+  }
+  return true;
+}
+
+// The number of outputs of the MLP whose JSON j is, as check_json() allows it:
+// 0 for an unfitted MLP
+inline index outputsOfMLPJSON(const nlohmann::json &j) {
+  if (isUnfittedMLPJSON(j)) return 0;
+  return j.at("layers").back().at("cols").get<index>();
 }
 
 inline void from_json(const nlohmann::json &j, MLP &mlp) {
   using namespace std;
-  index nLayers = asSigned(j["layers"].size());
-  if(nLayers <= 0) return;
-  index inputSize = j["layers"][0]["rows"].get<index>();
-  index outputSize = j["layers"][asUnsigned(nLayers - 1)]["cols"].get<index>();
-  index activation = j["layers"][0]["activation"].get<index>();
-  index finalActivation = j["layers"][asUnsigned(nLayers - 1)]["activation"].get<index>();
-  FluidTensor<index, 1> hiddenSizes(asSigned(j["layers"].size()) - 1);
-  if(nLayers > 1){
-    for (index i = 0; i < nLayers - 1; i++){
-      hiddenSizes(i) =  j["layers"][asUnsigned(i)]["cols"].get<index>();
-    }
+  if (isUnfittedMLPJSON(j)) // see check_json()
+  {
+    mlp = MLP();
+    return;
   }
+  const nlohmann::json &layers = j.at("layers");
+  index nLayers = asSigned(layers.size());
+  index inputSize = layers.at(0).at("rows").get<index>();
+  index outputSize = layers.at(asUnsigned(nLayers - 1)).at("cols").get<index>();
+  index activation = layers.at(0).at("activation").get<index>();
+  index finalActivation =
+      layers.at(asUnsigned(nLayers - 1)).at("activation").get<index>();
+  FluidTensor<index, 1> hiddenSizes(nLayers - 1);
+  for (index i = 0; i < nLayers - 1; i++)
+    hiddenSizes(i) = layers.at(asUnsigned(i)).at("cols").get<index>();
   mlp.init(inputSize,outputSize, hiddenSizes, activation, finalActivation, -1);//FIXME why do we this line?
   for (index i = 0; i < nLayers; i++){
-    auto l = j["layers"][asUnsigned(i)];
-    index rows = l["rows"].get<index>();
-    index cols = l["cols"].get<index>();
+    const nlohmann::json &l = layers.at(asUnsigned(i));
+    index rows = l.at("rows").get<index>();
+    index cols = l.at("cols").get<index>();
     RealMatrix W(rows, cols);
     l.at("weights").get_to(W);
     RealVector b(cols);
