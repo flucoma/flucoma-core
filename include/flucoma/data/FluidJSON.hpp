@@ -387,6 +387,27 @@ inline void from_json(const nlohmann::json &j, SKMeans &skmeans) {
 }
 
 
+// The JSON of a scaler, as to_json writes it: "cols", a whole number, and in
+// each of the given keys a vector of "cols" values, and in each of the other
+// given keys a number. An unfitted scaler has no values, and writes "cols" as
+// 0: it loads as an unfitted scaler.
+inline bool checkScalerJSON(const nlohmann::json&              j,
+                            std::initializer_list<const char*> vectors,
+                            std::initializer_list<const char*> numbers)
+{
+  using fluid::impl::isIndexJSON, fluid::impl::isPointJSON;
+  if (!j.contains("cols") || !isIndexJSON(j.at("cols"))) return false;
+  index cols = j.at("cols").get<index>();
+  return std::all_of(vectors.begin(), vectors.end(),
+                     [&j, cols](const char* key) {
+                       return j.contains(key) &&
+                              isPointJSON<double>(j.at(key), cols);
+                     }) &&
+         std::all_of(numbers.begin(), numbers.end(), [&j](const char* key) {
+           return j.contains(key) && j.at(key).is_number();
+         });
+}
+
 // Normalize
 inline void to_json(nlohmann::json &j, const Normalization &normalization) {
   RealVector dataMin(normalization.dims());
@@ -400,17 +421,16 @@ inline void to_json(nlohmann::json &j, const Normalization &normalization) {
   j["cols"] = normalization.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const Normalization &) {
-  return fluid::check_json(j,
-    {"cols", "data_min", "data_max", "min", "max"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
-}
+inline bool check_json(const nlohmann::json& j, const Normalization&)
+{ return checkScalerJSON(j, {"data_min", "data_max"}, {"min", "max"}); }
 
 inline void from_json(const nlohmann::json &j, Normalization &normalization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    normalization = Normalization();
+    return;
+  }
   RealVector dataMin(cols);
   RealVector dataMax(cols);
   j.at("data_min").get_to(dataMin);
@@ -439,18 +459,19 @@ inline void to_json(nlohmann::json &j, const RobustScaling &robustScaling) {
   j["cols"] = robustScaling.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const RobustScaling &) {
-  return fluid::check_json(j,
-    {"cols", "median", "range", "data_low", "data_high","low", "high"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
+inline bool check_json(const nlohmann::json& j, const RobustScaling&)
+{
+  return checkScalerJSON(j, {"median", "range", "data_low", "data_high"},
+                         {"low", "high"});
 }
 
 inline void from_json(const nlohmann::json &j, RobustScaling &robustScaling) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    robustScaling = RobustScaling();
+    return;
+  }
   RealVector median(cols);
   RealVector range(cols);
   RealVector dataLow(cols);
@@ -475,15 +496,16 @@ inline void to_json(nlohmann::json &j, const Standardization &standardization) {
   j["cols"] = standardization.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const Standardization &) {
-  return fluid::check_json(j,
-    {"cols", "mean", "std"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY}
-  );
-}
+inline bool check_json(const nlohmann::json& j, const Standardization&)
+{ return checkScalerJSON(j, {"mean", "std"}, {}); }
 
 inline void from_json(const nlohmann::json &j, Standardization &standardization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    standardization = Standardization();
+    return;
+  }
   RealVector mean(cols);
   RealVector std(cols);
   j.at("mean").get_to(mean);
