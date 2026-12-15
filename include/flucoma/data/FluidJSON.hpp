@@ -273,6 +273,11 @@ inline void to_json(nlohmann::json &j, const PCA &pca) {
 inline void from_json(const nlohmann::json &j, PCA &pca) {
 
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted PCA, see check_json()
+  {
+    pca = PCA();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   index numPoints = 2;// default for backwards compatibility
 
