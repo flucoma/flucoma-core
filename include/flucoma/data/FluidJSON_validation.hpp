@@ -255,14 +255,72 @@ inline bool check_json(const nlohmann::json& j, const PCA&)
                             JSONTypes::ARRAY});
 }
 
+// An encoder's JSON, as to_json writes it: "rows" different strings in
+// "labels". An encoder of no labels, as an unfitted one is, loads as an
+// unfitted encoder.
 inline bool check_json(const nlohmann::json& j, const LabelSetEncoder&)
 {
-  return fluid::check_json(j, {"rows", "labels", "bases", "mean"},
-                           {JSONTypes::NUMBER, JSONTypes::ARRAY});
+  using fluid::impl::areUniqueJSON, fluid::impl::isEmptyJSON,
+      fluid::impl::isIndexJSON;
+  if (!j.contains("rows") || !j.contains("labels") ||
+      !isIndexJSON(j.at("rows")))
+    return false;
+  index                 rows = j.at("rows").get<index>();
+  const nlohmann::json& labels = j.at("labels");
+  if (rows == 0) return isEmptyJSON(labels);
+  return labels.is_array() && labels.size() == asUnsigned(rows) &&
+         areUniqueJSON(labels);
 }
 
+// Whether j is the JSON of an MLP without layers: null, as an unfitted one
+// writes it, or an object of no "layers" or of empty ones
+inline bool isUnfittedMLPJSON(const nlohmann::json& j)
+{
+  return j.is_null() ||
+         (j.is_object() &&
+          (!j.contains("layers") || fluid::impl::isEmptyJSON(j.at("layers"))));
+}
+
+// An MLP's JSON, as to_json writes it: its "layers", each of "rows" inputs and
+// "cols" outputs, which are the next one's inputs, with its "weights", "rows"
+// vectors of "cols" values, its "biases", "cols" values, and its "activation",
+// a whole number for one of NNActivations::Activation. An unfitted MLP has no
+// layers, and writes null: it loads as an unfitted MLP.
 inline bool check_json(const nlohmann::json& j, const MLP&)
-{ return fluid::check_json(j, {"layers"}, {JSONTypes::ARRAY}); }
+{
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON,
+      fluid::impl::isPointJSON;
+  constexpr index lastActivation =
+      static_cast<index>(NNActivations::Activation::kTanh);
+  if (isUnfittedMLPJSON(j)) return true;
+  if (!j.is_object() || !j.at("layers").is_array()) return false;
+  index inputs = 0; // of the next layer, from the second
+  for (const nlohmann::json& layer : j.at("layers"))
+  {
+    if (!layer.is_object() || !layer.contains("rows") ||
+        !layer.contains("cols") || !layer.contains("weights") ||
+        !layer.contains("biases") || !layer.contains("activation") ||
+        !isIndexJSON(layer.at("rows")) || !isIndexJSON(layer.at("cols")) ||
+        !isIndexJSON(layer.at("activation"), lastActivation))
+      return false;
+    index rows = layer.at("rows").get<index>();
+    index cols = layer.at("cols").get<index>();
+    if (rows < 1 || cols < 1 || (inputs > 0 && rows != inputs) ||
+        !isMatrixJSON<double>(layer.at("weights"), rows, cols) ||
+        !isPointJSON<double>(layer.at("biases"), cols))
+      return false;
+    inputs = cols;
+  }
+  return true;
+}
+
+// The number of outputs of the MLP whose JSON j is, as check_json() allows it:
+// 0 for an unfitted MLP
+inline index outputsOfMLPJSON(const nlohmann::json& j)
+{
+  if (isUnfittedMLPJSON(j)) return 0;
+  return j.at("layers").back().at("cols").get<index>();
+}
 
 inline bool check_json(const nlohmann::json& j, const UMAP&)
 {

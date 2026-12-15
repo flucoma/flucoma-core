@@ -297,8 +297,14 @@ inline void to_json(nlohmann::json& j, const LabelSetEncoder& lse) {
   j["rows"] = labels.size();
 }
 
-inline void from_json(const nlohmann::json &j, LabelSetEncoder &lse) {
-  index rows = j["rows"].get<index>();
+inline void from_json(const nlohmann::json& j, LabelSetEncoder& lse)
+{
+  index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted encoder, see check_json()
+  {
+    lse.clear();
+    return;
+  }
   FluidTensor<std::string, 1> labels(rows);
   j.at("labels").get_to(labels);
   lse.init(labels);
@@ -324,27 +330,32 @@ inline void to_json(nlohmann::json &j, const MLP &mlp) {
   }
 }
 
-//TODO
-inline void from_json(const nlohmann::json &j, MLP &mlp) {
+inline void from_json(const nlohmann::json& j, MLP& mlp)
+{
   using namespace std;
-  index nLayers = asSigned(j["layers"].size());
-  if(nLayers <= 0) return;
-  index inputSize = j["layers"][0]["rows"].get<index>();
-  index outputSize = j["layers"][asUnsigned(nLayers - 1)]["cols"].get<index>();
-  index activation = j["layers"][0]["activation"].get<index>();
-  index finalActivation = j["layers"][asUnsigned(nLayers - 1)]["activation"].get<index>();
-  FluidTensor<index, 1> hiddenSizes(asSigned(j["layers"].size()) - 1);
-  if(nLayers > 1){
-    for (index i = 0; i < nLayers - 1; i++){
-      hiddenSizes(i) =  j["layers"][asUnsigned(i)]["cols"].get<index>();
-    }
+  if (isUnfittedMLPJSON(j)) // see check_json()
+  {
+    mlp = MLP();
+    return;
   }
-  mlp.init(inputSize,outputSize, hiddenSizes, activation, finalActivation, -1);//FIXME why do we this line?
-  for (index i = 0; i < nLayers; i++){
-    auto l = j["layers"][asUnsigned(i)];
-    index rows = l["rows"].get<index>();
-    index cols = l["cols"].get<index>();
-    RealMatrix W(rows, cols);
+  const nlohmann::json& layers = j.at("layers");
+  index                 nLayers = asSigned(layers.size());
+  index                 inputSize = layers.at(0).at("rows").get<index>();
+  index outputSize = layers.at(asUnsigned(nLayers - 1)).at("cols").get<index>();
+  index activation = layers.at(0).at("activation").get<index>();
+  index finalActivation =
+      layers.at(asUnsigned(nLayers - 1)).at("activation").get<index>();
+  FluidTensor<index, 1> hiddenSizes(nLayers - 1);
+  for (index i = 0; i < nLayers - 1; i++)
+    hiddenSizes(i) = layers.at(asUnsigned(i)).at("cols").get<index>();
+  mlp.init(inputSize, outputSize, hiddenSizes, activation, finalActivation,
+           -1); // FIXME why do we this line?
+  for (index i = 0; i < nLayers; i++)
+  {
+    const nlohmann::json& l = layers.at(asUnsigned(i));
+    index                 rows = l.at("rows").get<index>();
+    index                 cols = l.at("cols").get<index>();
+    RealMatrix            W(rows, cols);
     l.at("weights").get_to(W);
     RealVector b(cols);
     l.at("biases").get_to(b);
