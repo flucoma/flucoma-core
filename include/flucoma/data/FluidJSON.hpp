@@ -149,6 +149,11 @@ inline void to_json(nlohmann::json &j, const KMeans &kmeans) {
 
 inline void from_json(const nlohmann::json &j, KMeans &kmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    kmeans = KMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
@@ -166,6 +171,11 @@ inline void to_json(nlohmann::json &j, const SKMeans &skmeans) {
 
 inline void from_json(const nlohmann::json &j, SKMeans &skmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    skmeans = SKMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);

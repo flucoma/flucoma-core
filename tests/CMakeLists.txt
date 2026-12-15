@@ -100,6 +100,7 @@ target_link_libraries(TestFluidTensorDeath PRIVATE
 add_test_executable(TestFluidTensorView data/TestFluidTensorView.cpp)
 add_test_executable(TestFluidTensorSupport data/TestFluidTensorSupport.cpp)
 add_test_executable(TestFluidDataSet data/TestFluidDataSet.cpp)
+add_test_executable(TestFluidJSONKMeans data/TestFluidJSONKMeans.cpp)
 add_test_executable(TestFluidJSONPCA data/TestFluidJSONPCA.cpp)
 add_test_executable(TestFluidSource clients/common/TestFluidSource.cpp)
 add_test_executable(TestFluidSink clients/common/TestFluidSink.cpp)
@@ -149,6 +150,7 @@ catch_discover_tests(TestFluidTensorDeath
 catch_discover_tests(TestFluidTensorView WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestFluidTensorSupport WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestFluidDataSet WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+catch_discover_tests(TestFluidJSONKMeans WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestFluidJSONPCA WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 catch_discover_tests(TestNoveltySeg WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

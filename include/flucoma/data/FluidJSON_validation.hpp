@@ -210,19 +210,25 @@ inline bool check_json(const nlohmann::json& j, const KDTree&)
                             JSONTypes::ARRAY});
 }
 
-inline bool check_json(const nlohmann::json& j, const KMeans&)
+// The JSON of a KMeans or SKMeans, as to_json writes it: "rows" means of
+// "cols" values in "means". Their values may be none, as those of a model
+// fitted to points of no values are. An unfitted model, which has no means,
+// writes "means" as null: it loads as an unfitted model.
+inline bool checkMeansJSON(const nlohmann::json& j)
 {
-  return fluid::check_json(
-      j, {"rows", "cols", "means"},
-      {JSONTypes::NUMBER, JSONTypes::NUMBER, JSONTypes::ARRAY});
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("means") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  return isMatrixJSON<double>(j.at("means"), j.at("rows").get<index>(),
+                              j.at("cols").get<index>());
 }
 
+inline bool check_json(const nlohmann::json& j, const KMeans&)
+{ return checkMeansJSON(j); }
+
 inline bool check_json(const nlohmann::json& j, const SKMeans&)
-{
-  return fluid::check_json(
-      j, {"rows", "cols", "means"},
-      {JSONTypes::NUMBER, JSONTypes::NUMBER, JSONTypes::ARRAY});
-}
+{ return checkMeansJSON(j); }
 
 inline bool check_json(const nlohmann::json& j, const Normalization&)
 {
