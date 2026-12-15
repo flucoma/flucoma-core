@@ -60,10 +60,10 @@ Range<T> DefaultRange =
     Range<T>{std::numeric_limits<T>::min(), std::numeric_limits<T>::max()};
 
 template <>
-auto DefaultRange<double> = Range<double>{-1.0, 1.0};
+inline auto DefaultRange<double> = Range<double>{-1.0, 1.0};
 
 template <>
-auto DefaultRange<float> = Range<double>{-1.0f, 1.0f};
+inline auto DefaultRange<float> = Range<float>{-1.0f, 1.0f};
 
 
 // Wraps up C++ random stuff to suit our needs
