@@ -46,7 +46,8 @@ bool check_json(const nlohmann::json& j, const KNNClassifierData&)
                            {JSONTypes::OBJECT, JSONTypes::OBJECT}) &&
          fluid::algorithm::check_json(j.at("tree"), algorithm::KDTree()) &&
          fluid::check_json(j.at("labels"),
-                           FluidDataSet<std::string, std::string, 1>());
+                           FluidDataSet<std::string, std::string, 1>()) &&
+         fluid::algorithm::treeHasIdsOf(j.at("tree"), j.at("labels"));
 }
 
 void from_json(const nlohmann::json& j, KNNClassifierData& data)

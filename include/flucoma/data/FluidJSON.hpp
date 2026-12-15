@@ -130,6 +130,11 @@ inline void to_json(nlohmann::json &j, const KDTree &tree) {
 
 inline void from_json(const nlohmann::json &j, KDTree &tree) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted tree, see check_json()
+  {
+    tree.clear();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   KDTree::FlatData treeData(rows, cols);
   j.at("tree").get_to(treeData.tree);
@@ -369,6 +374,11 @@ inline void to_json(nlohmann::json &j, const UMAP &umap) {
 
 inline void from_json(const nlohmann::json &j, UMAP &umap) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted UMAP, see check_json()
+  {
+    umap = UMAP();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix embedding(rows, cols);
   j.at("embedding").get_to(embedding);
