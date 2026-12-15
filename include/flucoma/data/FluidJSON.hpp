@@ -198,6 +198,11 @@ inline void to_json(nlohmann::json &j, const Normalization &normalization) {
 
 inline void from_json(const nlohmann::json &j, Normalization &normalization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    normalization = Normalization();
+    return;
+  }
   RealVector dataMin(cols);
   RealVector dataMax(cols);
   j.at("data_min").get_to(dataMin);
@@ -228,6 +233,11 @@ inline void to_json(nlohmann::json &j, const RobustScaling &robustScaling) {
 
 inline void from_json(const nlohmann::json &j, RobustScaling &robustScaling) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    robustScaling = RobustScaling();
+    return;
+  }
   RealVector median(cols);
   RealVector range(cols);
   RealVector dataLow(cols);
@@ -254,6 +264,11 @@ inline void to_json(nlohmann::json &j, const Standardization &standardization) {
 
 inline void from_json(const nlohmann::json &j, Standardization &standardization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    standardization = Standardization();
+    return;
+  }
   RealVector mean(cols);
   RealVector std(cols);
   j.at("mean").get_to(mean);
