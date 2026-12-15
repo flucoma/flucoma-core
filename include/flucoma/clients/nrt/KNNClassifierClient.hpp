@@ -118,8 +118,28 @@ public:
     mAlgorithm.tree = algorithm::KDTree{dataset};
     mAlgorithm.labels = labelSet;
     mAlgorithm = {mAlgorithm.tree, mAlgorithm.labels};
-    mLabelSetEncoder.fit(mAlgorithm.labels);
+    fitEncoder();
     return OK();
+  }
+
+  MessageResult<void> read(string fileName)
+  {
+    auto result = DataClient::read(fileName);
+    if (result.ok()) fitEncoder();
+    return result;
+  }
+
+  MessageResult<void> load(string s)
+  {
+    auto result = DataClient::load(s);
+    if (result.ok()) fitEncoder();
+    return result;
+  }
+
+  MessageResult<void> clear()
+  {
+    mLabelSetEncoder.clear();
+    return DataClient::clear();
   }
 
   MessageResult<string> predictPoint(InputBufferPtr data) const
@@ -195,6 +215,14 @@ public:
   }
 
 private:
+  // Fit the encoder the real-time query maps labels to indices with to the
+  // labels of the model alone, in the order they first appear
+  void fitEncoder()
+  {
+    mLabelSetEncoder.clear();
+    mLabelSetEncoder.fit(mAlgorithm.labels);
+  }
+
   algorithm::LabelSetEncoder mLabelSetEncoder;
 };
 
