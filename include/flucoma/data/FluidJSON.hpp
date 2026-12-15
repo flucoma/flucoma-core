@@ -467,8 +467,8 @@ inline void from_json(const nlohmann::json &j, UMAP &umap) {
   RealMatrix embedding(rows, cols);
   j.at("embedding").get_to(embedding);
   KDTree tree = j.at("tree").get<algorithm::KDTree>();
-  double a = j.at("a").get<index>();
-  double b = j.at("b").get<index>();
+  double a = j.at("a").get<double>();
+  double b = j.at("b").get<double>();
   index k = j.at("k").get<index>();
   umap.init(embedding, tree, k, a, b);
 }
