@@ -3,6 +3,8 @@
 #include <flucoma/data/FluidIndex.hpp>
 #include <flucoma/data/FluidTensor.hpp>
 #include <cstddef>
+#include <cstring>
+#include <new>
 #include <vector>
 
 using Catch::Matchers::WithinAbs;
@@ -113,4 +115,17 @@ TEST_CASE("PCA inverse-transforms points of fewer values than it has "
         CHECK_THAT(fromNarrow(j), WithinAbs(fromPadded(j), 1e-12));
     }
   }
+}
+
+TEST_CASE("An unfitted PCA has no data points", "[PCA]")
+{
+  // a client's PCA is default-initialized, which left its number of points
+  // as whatever its memory held, as here, and to_json() writes it as its
+  // "numpoints"
+  alignas(PCA) unsigned char memory[sizeof(PCA)];
+  std::memset(memory, 0x5a, sizeof(memory));
+  auto         pca = new (memory) PCA;
+  fluid::index numPoints = pca->getNumDataPoints();
+  pca->~PCA();
+  CHECK(numPoints == 0);
 }
