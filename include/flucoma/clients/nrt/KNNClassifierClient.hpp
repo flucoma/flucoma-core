@@ -15,6 +15,9 @@ under the European Union’s Horizon 2020 research and innovation programme
 #include "NRTClient.hpp"
 #include "../../algorithms/public/KNNClassifier.hpp"
 #include "../../algorithms/public/LabelSetEncoder.hpp"
+#include <algorithm>
+#include <iterator>
+#include <sstream>
 
 namespace fluid {
 namespace client {
@@ -115,6 +118,16 @@ public:
     auto labelSet = labelsetPtr->getLabelSet();
     if (labelSet.size() == 0) return Error(EmptyLabelSet);
     if (dataset.size() != labelSet.size()) return Error(SizesDontMatch);
+    // predicting looks up the label of each neighbour the tree finds
+    if (auto missingIDs = dataset.checkIDs(labelSet); missingIDs.size() > 0)
+    {
+      std::ostringstream oss;
+      oss << "Can't train because these IDs are missing from the output data: ";
+      std::copy(missingIDs.begin(), missingIDs.end() - 1,
+                std::ostream_iterator<std::string>(oss, ","));
+      oss << missingIDs.back();
+      return Error(oss.str());
+    }
     mAlgorithm.tree = algorithm::KDTree{dataset};
     mAlgorithm.labels = labelSet;
     mAlgorithm = {mAlgorithm.tree, mAlgorithm.labels};
