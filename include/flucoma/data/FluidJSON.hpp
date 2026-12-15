@@ -6,16 +6,24 @@
 #include "TensorTypes.hpp"
 #include "../algorithms/public/KDTree.hpp"
 #include "../algorithms/public/KMeans.hpp"
-#include "../algorithms/public/SKMeans.hpp"
-#include "../algorithms/public/Normalization.hpp"
-#include "../algorithms/public/RobustScaling.hpp"
-#include "../algorithms/public/PCA.hpp"
-#include "../algorithms/public/MLP.hpp"
-#include "../algorithms/public/UMAP.hpp"
-#include "../algorithms/public/Standardization.hpp"
 #include "../algorithms/public/LabelSetEncoder.hpp"
-#include <fstream>
+#include "../algorithms/public/MLP.hpp"
+#include "../algorithms/public/Normalization.hpp"
+#include "../algorithms/public/PCA.hpp"
+#include "../algorithms/public/RobustScaling.hpp"
+#include "../algorithms/public/SKMeans.hpp"
+#include "../algorithms/public/Standardization.hpp"
+#include "../algorithms/public/UMAP.hpp"
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <fstream>
+#include <initializer_list>
+#include <limits>
+#include <string>
+#include <type_traits>
+#include <vector>
 
 namespace fluid {
 
@@ -28,13 +36,13 @@ enum class JSONTypes {
 };
 
 inline bool check_json(const nlohmann::json &j,
-  std::vector<std::string> keys, std::vector<JSONTypes> types) {
+  const std::vector<std::string> &keys, const std::vector<JSONTypes> &types) {
     if(keys.size()!=types.size()) return false;
     for (index i = 0; i < asSigned(keys.size()); i++) {
-      std::string key = keys[asUnsigned(i)];
+      const std::string &key = keys[asUnsigned(i)];
       if (!j.contains(key))
         return false;
-      nlohmann::json value = j[key];
+      const nlohmann::json &value = j.at(key);
       switch(types[asUnsigned(i)]){
         case JSONTypes::STRING:if(!value.is_string()) return false; break;
         case JSONTypes::NUMBER:if(!value.is_number()) return false; break;
@@ -51,42 +59,71 @@ inline bool check_json(const nlohmann::json &j,
 
 namespace impl {
 
+// Whether x is a value of a point of Ts: a number, or for strings a string.
+// For floating-point Ts it may also be null, as nlohmann::json writes NaN and
+// infinities.
+template <typename T>
+bool isValueJSON(const nlohmann::json& x)
+{ return x.is_number() || (std::is_floating_point<T>::value && x.is_null()); }
+
+template <>
+inline bool isValueJSON<std::string>(const nlohmann::json& x)
+{ return x.is_string(); }
+
+// The value x holds, as isValueJSON<T>() allows it: null as NaN (so an
+// infinity comes back as NaN too)
+template <typename T>
+T valueFromJSON(const nlohmann::json& x)
+{
+  if constexpr (std::is_floating_point<T>::value)
+  {
+    if (x.is_null()) return std::numeric_limits<T>::quiet_NaN();
+  }
+  return x.get<T>();
+}
+
 template <typename T, typename Validator>
-void from_json(const nlohmann::json &j, FluidTensor<T, 1>& t, Validator&& validate)
+void from_json(const nlohmann::json& j, FluidTensor<T, 1>& t,
+               Validator&& validate)
 {
   using namespace nlohmann;
-  if((t.size() > 1 && !j.is_array()) || (j.size() < asUnsigned(t.size()))) return;
-  for(auto&& el:j)if(!validate(el)) return;
-  std::transform(j.begin(), j.begin() + t.size(), t.begin(), [](const json& x)
-  {return x.get<T>();});
+  // a point is an array of values, or for one value the value itself: leave t
+  // as it is for anything else, such as an object, whose iterators can't be
+  // offset as below
+  if (j.is_object() || (t.size() > 1 && !j.is_array()) ||
+      (j.size() < asUnsigned(t.size())))
+    return;
+  for (auto&& el : j)
+    if (!validate(el)) return;
+  std::transform(j.begin(), j.begin() + t.size(), t.begin(),
+                 [](const json& x) { return valueFromJSON<T>(x); });
 }
-} //impl
+} // namespace impl
 
 template <typename T>
-void from_json(const nlohmann::json &j, FluidTensor<T, 1> &t) {
-  impl::from_json(j, t, [](const auto& x){ return x.is_number(); });
-}
+void from_json(const nlohmann::json& j, FluidTensor<T, 1>& t)
+{ impl::from_json(j, t, impl::isValueJSON<T>); }
 
-inline void from_json(const nlohmann::json &j, FluidTensor<std::string, 1> &t) {
-  impl::from_json(j, t, [](const auto& x){ return x.is_string(); });
-}
+inline void from_json(const nlohmann::json& j, FluidTensor<std::string, 1>& t)
+{ impl::from_json(j, t, impl::isValueJSON<std::string>); }
 
 template <typename T>
-void to_json(nlohmann::json &j, const FluidTensorView<T, 1> &t) {
-  j = std::vector<T>(t.begin(), t.end());
-}
+void to_json(nlohmann::json& j, const FluidTensorView<T, 1>& t)
+{ j = std::vector<T>(t.begin(), t.end()); }
 
 template <typename T>
-void to_json(nlohmann::json &j, const FluidTensorView<const T, 1> &t) {
-  j = std::vector<T>(t.begin(), t.end());
-}
+void to_json(nlohmann::json& j, const FluidTensorView<const T, 1>& t)
+{ j = std::vector<T>(t.begin(), t.end()); }
 
 template <typename T>
-void from_json(const nlohmann::json &j, FluidTensor<T, 2> &t) {
-  if (j.size() > 0) {
+void from_json(const nlohmann::json& j, FluidTensor<T, 2>& t)
+{
+  if (j.size() > 0)
+  {
     auto result = FluidTensor<T, 2>(asSigned(j.size()), asSigned(j[0].size()));
     FluidTensor<T, 1> tmp(asSigned(j[0].size()));
-    for (size_t i = 0; i < j.size(); i++) {
+    for (size_t i = 0; i < j.size(); i++)
+    {
       j.at(i).get_to(tmp);
       result.row(asSigned(i)) <<= tmp;
     }
@@ -95,39 +132,161 @@ void from_json(const nlohmann::json &j, FluidTensor<T, 2> &t) {
 }
 
 template <typename T>
-void to_json(nlohmann::json &j, const FluidTensorView<T, 2> &t) {
-  for (index i = 0; i < t.rows(); i++) {
-    j.push_back(t.row(i));
-  }
+void to_json(nlohmann::json& j, const FluidTensorView<T, 2>& t)
+{
+  for (index i = 0; i < t.rows(); i++) { j.push_back(t.row(i)); }
 }
+
+namespace impl {
+
+// The largest "cols" a DataSet without points may have
+// in JSON: far more values than any point or frame has in practice, yet few
+// enough that the buffers and vectors of that many which some clients make,
+// even for an empty set (see DataSetClient::getPoint()), are no trouble. With
+// points it may be wider, as each of their points or frames must
+// then hold that many values (see isPointJSON()): the file itself holds them.
+constexpr index maxCols = index{1} << 24;
+
+// The largest whole number an index holds
+constexpr index maxIndex = std::numeric_limits<index>::max();
+
+// Whether c is a whole number from 0 to max. It is read by its JSON type, as a
+// number past what an index holds can't be read as one.
+inline bool isIndexJSON(const nlohmann::json& c, index max = maxIndex)
+{
+  if (c.is_number_unsigned()) return c.get<std::uint64_t>() <= asUnsigned(max);
+  if (c.is_number_integer())
+  {
+    auto value = c.get<std::int64_t>();
+    return value >= 0 && value <= max;
+  }
+  if (c.is_number_float())
+  {
+    // an index holds less than 2^63, though maxIndex as a double rounds up to
+    // it
+    auto value = c.get<double>();
+    return value >= 0 && value < 0x1p63 && value <= static_cast<double>(max) &&
+           std::trunc(value) == value;
+  }
+  return false;
+}
+
+// The JSON of a DataSet: "cols", a whole number, and "data", an
+// object of its points. "data" may be missing: to_json left it out
+// when there were none, before it always wrote it. Without any, "cols" may be
+// at most maxColsWithoutData.
+inline bool checkDataJSON(const nlohmann::json& j,
+                          index                 maxColsWithoutData = maxCols)
+{
+  if (!j.contains("cols")) return false;
+  if (!j.contains("data")) return isIndexJSON(j.at("cols"), maxColsWithoutData);
+  const nlohmann::json& data = j.at("data");
+  return data.is_object() &&
+         isIndexJSON(j.at("cols"),
+                     data.empty() ? maxColsWithoutData : maxIndex);
+}
+
+// Whether p is a point of cols Ts: an array of cols values, as to_json writes
+// it, or for one value the value itself, which from_json reads too (but not
+// null, which it reads as no value). from_json reads any other short, or not
+// at all, leaving it the previous point's values.
+template <typename T>
+bool isPointJSON(const nlohmann::json& p, index cols)
+{
+  if (cols == 1 && !p.is_null() && isValueJSON<T>(p)) return true;
+  return p.is_array() && p.size() == asUnsigned(cols) &&
+         std::all_of(p.begin(), p.end(), isValueJSON<T>);
+}
+
+// Whether every value of the object j is a point of cols Ts
+template <typename T>
+bool arePointsJSON(const nlohmann::json& j, index cols)
+{
+  return std::all_of(j.begin(), j.end(), [cols](const nlohmann::json& p) {
+    return isPointJSON<T>(p, cols);
+  });
+}
+
+// Whether x is null or an empty array, as a model's matrix of no rows is
+// written, or may be given
+inline bool isEmptyJSON(const nlohmann::json& x)
+{ return x.is_null() || (x.is_array() && x.empty()); }
+
+// Whether m is a matrix of rows points of cols Ts, as isPointJSON() allows
+// them: an array of them, as to_json writes it, or for no points null, as
+// to_json writes that, or an empty array
+template <typename T>
+bool isMatrixJSON(const nlohmann::json& m, index rows, index cols)
+{
+  if (rows == 0) return isEmptyJSON(m);
+  return m.is_array() && m.size() == asUnsigned(rows) &&
+         arePointsJSON<T>(m, cols);
+}
+
+// Whether a holds only strings, as isPointJSON<std::string>() allows them,
+// and all different ones
+inline bool areUniqueJSON(const nlohmann::json& a)
+{
+  std::vector<const std::string*> strings;
+  for (auto& s : a)
+  {
+    auto str = s.get_ptr<const std::string*>();
+    if (str == nullptr) return false;
+    strings.push_back(str);
+  }
+  std::sort(strings.begin(), strings.end(),
+            [](auto x, auto y) { return *x < *y; });
+  return std::adjacent_find(strings.begin(), strings.end(), [](auto x, auto y) {
+           return *x == *y;
+         }) == strings.end();
+}
+
+} // namespace impl
 
 // FluidDataSet
 template <typename T>
-void to_json(nlohmann::json &j, const FluidDataSet<std::string, T, 1> &ds) {
+void to_json(nlohmann::json& j, const FluidDataSet<std::string, T, 1>& ds)
+{
   auto ids = ds.getIds();
   auto data = ds.getData();
   j["cols"] = ds.pointSize();
-  for (index r = 0; r < ds.size(); r++) {
-    j["data"][ids[r]] = data.row(r);
-  }
+  j["data"] = nlohmann::json::object(); // even with no points, for earlier
+                                        // versions' check_json, which needs it
+  for (index r = 0; r < ds.size(); r++) { j["data"][ids[r]] = data.row(r); }
+}
+
+// A DataSet's points must each be "cols" values, as impl::isPointJSON() allows
+template <typename T>
+bool check_json(const nlohmann::json& j, const FluidDataSet<std::string, T, 1>&)
+{
+  return impl::checkDataJSON(j) &&
+         (!j.contains("data") ||
+          impl::arePointsJSON<T>(j.at("data"), j.at("cols").get<index>()));
+}
+
+// A LabelSet holds a label per id, as LabelSetClient reads and writes them:
+// its "cols" is 1, or 0 when it has no labels, as an unused LabelSetClient
+// writes it (its addLabel() then makes it 1)
+inline bool check_json(const nlohmann::json&                            j,
+                       const FluidDataSet<std::string, std::string, 1>& labels)
+{
+  if (!check_json<std::string>(j, labels)) return false;
+  index cols = j.at("cols").get<index>();
+  bool  noLabels = !j.contains("data") || j.at("data").empty();
+  return cols == 1 || (cols == 0 && noLabels);
 }
 
 template <typename T>
-bool check_json(const nlohmann::json &j,
-                const FluidDataSet<std::string, T, 1> &) {
-  return fluid::check_json(j,
-    {"data", "cols"},
-    {JSONTypes::OBJECT, JSONTypes::NUMBER}
-  );
-}
-
-template <typename T>
-void from_json(const nlohmann::json &j, FluidDataSet<std::string, T, 1> &ds) {
-  auto rows = j.at("data");
+void from_json(const nlohmann::json& j, FluidDataSet<std::string, T, 1>& ds)
+{
   index pointSize = j.at("cols").get<index>();
   ds.resize(pointSize);
+  // no points: allocate nothing to read them into
+  if (!j.contains("data") || j.at("data").empty()) return;
+  auto              rows = j.at("data");
   FluidTensor<T, 1> tmp(pointSize);
-  for (auto r = rows.begin(); r != rows.end(); ++r) {
+  for (auto r = rows.begin(); r != rows.end(); ++r)
+  {
     r.value().get_to(tmp);
     ds.add(r.key(), tmp);
   }
@@ -172,15 +331,30 @@ inline void to_json(nlohmann::json &j, const KMeans &kmeans) {
   j["cols"] = means.cols();
 }
 
-inline bool check_json(const nlohmann::json &j, const KMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
+// The JSON of a KMeans or SKMeans, as to_json writes it: "rows" means of
+// "cols" values in "means". Their values may be none, as those of a model
+// fitted to points of no values are. An unfitted model, which has no means,
+// writes "means" as null: it loads as an unfitted model.
+inline bool checkMeansJSON(const nlohmann::json& j)
+{
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("means") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  return isMatrixJSON<double>(j.at("means"), j.at("rows").get<index>(),
+                              j.at("cols").get<index>());
 }
+
+inline bool check_json(const nlohmann::json& j, const KMeans&)
+{ return checkMeansJSON(j); }
 
 inline void from_json(const nlohmann::json &j, KMeans &kmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    kmeans = KMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
@@ -196,21 +370,43 @@ inline void to_json(nlohmann::json &j, const SKMeans &skmeans) {
   j["cols"] = means.cols();
 }
 
-inline bool check_json(const nlohmann::json &j, const SKMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
-}
+inline bool check_json(const nlohmann::json& j, const SKMeans&)
+{ return checkMeansJSON(j); }
 
 inline void from_json(const nlohmann::json &j, SKMeans &skmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    skmeans = SKMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
   skmeans.setMeans(means);
 }
 
+
+// The JSON of a scaler, as to_json writes it: "cols", a whole number, and in
+// each of the given keys a vector of "cols" values, and in each of the other
+// given keys a number. An unfitted scaler has no values, and writes "cols" as
+// 0: it loads as an unfitted scaler.
+inline bool checkScalerJSON(const nlohmann::json&              j,
+                            std::initializer_list<const char*> vectors,
+                            std::initializer_list<const char*> numbers)
+{
+  using fluid::impl::isIndexJSON, fluid::impl::isPointJSON;
+  if (!j.contains("cols") || !isIndexJSON(j.at("cols"))) return false;
+  index cols = j.at("cols").get<index>();
+  return std::all_of(vectors.begin(), vectors.end(),
+                     [&j, cols](const char* key) {
+                       return j.contains(key) &&
+                              isPointJSON<double>(j.at(key), cols);
+                     }) &&
+         std::all_of(numbers.begin(), numbers.end(), [&j](const char* key) {
+           return j.contains(key) && j.at(key).is_number();
+         });
+}
 
 // Normalize
 inline void to_json(nlohmann::json &j, const Normalization &normalization) {
@@ -225,17 +421,16 @@ inline void to_json(nlohmann::json &j, const Normalization &normalization) {
   j["cols"] = normalization.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const Normalization &) {
-  return fluid::check_json(j,
-    {"cols", "data_min", "data_max", "min", "max"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
-}
+inline bool check_json(const nlohmann::json& j, const Normalization&)
+{ return checkScalerJSON(j, {"data_min", "data_max"}, {"min", "max"}); }
 
 inline void from_json(const nlohmann::json &j, Normalization &normalization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    normalization = Normalization();
+    return;
+  }
   RealVector dataMin(cols);
   RealVector dataMax(cols);
   j.at("data_min").get_to(dataMin);
@@ -264,18 +459,19 @@ inline void to_json(nlohmann::json &j, const RobustScaling &robustScaling) {
   j["cols"] = robustScaling.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const RobustScaling &) {
-  return fluid::check_json(j,
-    {"cols", "median", "range", "data_low", "data_high","low", "high"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::ARRAY, JSONTypes::ARRAY,
-      JSONTypes::NUMBER, JSONTypes::NUMBER
-    }
-  );
+inline bool check_json(const nlohmann::json& j, const RobustScaling&)
+{
+  return checkScalerJSON(j, {"median", "range", "data_low", "data_high"},
+                         {"low", "high"});
 }
 
 inline void from_json(const nlohmann::json &j, RobustScaling &robustScaling) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    robustScaling = RobustScaling();
+    return;
+  }
   RealVector median(cols);
   RealVector range(cols);
   RealVector dataLow(cols);
@@ -300,15 +496,16 @@ inline void to_json(nlohmann::json &j, const Standardization &standardization) {
   j["cols"] = standardization.dims();
 }
 
-inline bool check_json(const nlohmann::json &j, const Standardization &) {
-  return fluid::check_json(j,
-    {"cols", "mean", "std"},
-    {JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY}
-  );
-}
+inline bool check_json(const nlohmann::json& j, const Standardization&)
+{ return checkScalerJSON(j, {"mean", "std"}, {}); }
 
 inline void from_json(const nlohmann::json &j, Standardization &standardization) {
   index cols = j.at("cols").get<index>();
+  if (cols == 0) // an unfitted scaler, see checkScalerJSON()
+  {
+    standardization = Standardization();
+    return;
+  }
   RealVector mean(cols);
   RealVector std(cols);
   j.at("mean").get_to(mean);
@@ -335,16 +532,43 @@ inline void to_json(nlohmann::json &j, const PCA &pca) {
   j["cols"] = cols;
 }
 
-inline bool check_json(const nlohmann::json &j, const PCA &) {
-  return fluid::check_json(j,
-    {"rows","cols", "bases", "values", "mean"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER, JSONTypes::ARRAY, JSONTypes::ARRAY, JSONTypes::ARRAY}
-  );
+// A PCA's JSON, as to_json writes it: "bases", "rows" vectors of "cols"
+// values, for the "rows" values of the points it was fitted to and its "cols"
+// components, of which there are at most as many as values, their singular
+// "values", and the points' "mean". "numpoints", the number of points, is
+// missing from files that earlier versions wrote. An unfitted PCA writes
+// "rows" as 0 and "bases" as null: it loads as an unfitted PCA, whatever its
+// "numpoints", which earlier versions left uninitialized.
+inline bool check_json(const nlohmann::json& j, const PCA&)
+{
+  using fluid::impl::isEmptyJSON, fluid::impl::isIndexJSON,
+      fluid::impl::isMatrixJSON, fluid::impl::isPointJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("bases") ||
+      !j.contains("values") || !j.contains("mean") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  index rows = j.at("rows").get<index>();
+  index cols = j.at("cols").get<index>();
+  if (rows == 0)
+    return isEmptyJSON(j.at("bases")) && isEmptyJSON(j.at("values")) &&
+           isEmptyJSON(j.at("mean"));
+  if (j.contains("numpoints") &&
+      (!isIndexJSON(j.at("numpoints")) || j.at("numpoints").get<index>() < 1))
+    return false;
+  return cols >= 1 && cols <= rows &&
+         isMatrixJSON<double>(j.at("bases"), rows, cols) &&
+         isPointJSON<double>(j.at("values"), cols) &&
+         isPointJSON<double>(j.at("mean"), rows);
 }
 
 inline void from_json(const nlohmann::json &j, PCA &pca) {
 
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted PCA, see check_json()
+  {
+    pca = PCA();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   index numPoints = 2;// default for backwards compatibility
 
@@ -532,10 +756,10 @@ public:
 
 private:
   fstream mFile;
-  json mData;
-  string mFileName;
-  string mRW;
-  string mError;
+  json    mData;
+  string  mFileName;
+  string  mRW;
+  string  mError;
 };
 
 } // namespace fluid
