@@ -71,6 +71,8 @@ public:
     if (!datasetClientPtr) return Error(NoDataSet);
     auto dataset = datasetClientPtr->getDataSet();
     if (dataset.size() == 0) return Error(EmptyDataSet);
+    // a KDTree splits points by their values, and holds none of no values
+    if (dataset.pointSize() == 0) return Error(SmallDim);
     mAlgorithm = algorithm::KDTree(dataset);
     return OK();
   }

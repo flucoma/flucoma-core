@@ -111,6 +111,8 @@ public:
     if (!datasetClientPtr) return Error<string>(NoDataSet);
     auto dataSet = datasetClientPtr->getDataSet();
     if (dataSet.size() == 0) return Error<string>(EmptyDataSet);
+    // a KDTree splits points by their values, and holds none of no values
+    if (dataSet.pointSize() == 0) return Error<string>(SmallDim);
     auto targetClientPtr = targetClient.get().lock();
     if (!targetClientPtr) return Error<string>(NoDataSet);
     auto target = targetClientPtr->getDataSet();
