@@ -331,15 +331,30 @@ inline void to_json(nlohmann::json &j, const KMeans &kmeans) {
   j["cols"] = means.cols();
 }
 
-inline bool check_json(const nlohmann::json &j, const KMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
+// The JSON of a KMeans or SKMeans, as to_json writes it: "rows" means of
+// "cols" values in "means". Their values may be none, as those of a model
+// fitted to points of no values are. An unfitted model, which has no means,
+// writes "means" as null: it loads as an unfitted model.
+inline bool checkMeansJSON(const nlohmann::json& j)
+{
+  using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON;
+  if (!j.contains("rows") || !j.contains("cols") || !j.contains("means") ||
+      !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
+    return false;
+  return isMatrixJSON<double>(j.at("means"), j.at("rows").get<index>(),
+                              j.at("cols").get<index>());
 }
+
+inline bool check_json(const nlohmann::json& j, const KMeans&)
+{ return checkMeansJSON(j); }
 
 inline void from_json(const nlohmann::json &j, KMeans &kmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    kmeans = KMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
@@ -355,15 +370,16 @@ inline void to_json(nlohmann::json &j, const SKMeans &skmeans) {
   j["cols"] = means.cols();
 }
 
-inline bool check_json(const nlohmann::json &j, const SKMeans &) {
-  return fluid::check_json(j,
-    {"rows", "cols", "means"},
-    {JSONTypes::NUMBER, JSONTypes::NUMBER,JSONTypes::ARRAY}
-  );
-}
+inline bool check_json(const nlohmann::json& j, const SKMeans&)
+{ return checkMeansJSON(j); }
 
 inline void from_json(const nlohmann::json &j, SKMeans &skmeans) {
   index rows = j.at("rows").get<index>();
+  if (rows == 0) // an unfitted model, see checkMeansJSON()
+  {
+    skmeans = SKMeans();
+    return;
+  }
   index cols = j.at("cols").get<index>();
   RealMatrix means(rows, cols);
   j.at("means").get_to(means);
