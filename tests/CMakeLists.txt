@@ -124,6 +124,7 @@ add_test_executable(TestUMAP algorithms/public/TestUMAP.cpp)
 
 add_test_executable(TestDataSampler data/detail/TestDataSampler.cpp)
 add_test_executable(TestSGD algorithms/public/TestSGD.cpp)
+add_test_executable(TestKMeansClient clients/nrt/TestKMeansClient.cpp)
 
 target_link_libraries(TestNoveltySeg PRIVATE TestSignals)
 target_link_libraries(TestOnsetSeg PRIVATE TestSignals)
@@ -172,5 +173,6 @@ catch_discover_tests(TestUMAP WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 catch_discover_tests(TestDataSampler)
 catch_discover_tests(TestSGD)
+catch_discover_tests(TestKMeansClient WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 add_compile_tests("FluidTensor Compilation Tests" data/compile_tests/TestFluidTensor_Compile.cpp) 

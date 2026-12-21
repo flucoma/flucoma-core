@@ -83,6 +83,8 @@ public:
     if (!datasetClientPtr) return Error<IndexVector>(NoDataSet);
     auto dataSet = datasetClientPtr->getDataSet();
     if (dataSet.size() == 0) return Error<IndexVector>(EmptyDataSet);
+    // a model holds means of a point's values, and none of no values
+    if (dataSet.pointSize() == 0) return Error<IndexVector>(SmallDim);
     if (k <= 1) return Error<IndexVector>(SmallK);
     if(mTracker.changed(k)) mAlgorithm.clear();
     auto [result, _] =
@@ -99,6 +101,8 @@ public:
     if (!datasetClientPtr) return Error<IndexVector>(NoDataSet);
     auto dataSet = datasetClientPtr->getDataSet();
     if (dataSet.size() == 0) return Error<IndexVector>(EmptyDataSet);
+    // a model holds means of a point's values, and none of no values
+    if (dataSet.pointSize() == 0) return Error<IndexVector>(SmallDim);
     auto labelsetClientPtr = labelsetClient.get().lock();
     if (!labelsetClientPtr) return Error<IndexVector>(NoLabelSet);
     if (k <= 1) return Error<IndexVector>(SmallK);
@@ -169,6 +173,8 @@ public:
     if (!destPtr) return Error<IndexVector>(NoDataSet);
     auto dataSet = srcPtr->getDataSet();
     if (dataSet.size() == 0) return Error<IndexVector>(EmptyDataSet);
+    // a model holds means of a point's values, and none of no values
+    if (dataSet.pointSize() == 0) return Error<IndexVector>(SmallDim);
     if (k <= 1) return Error<IndexVector>(SmallK);
     if (maxIter <= 0) maxIter = 100;
     auto [result, _] =
@@ -210,6 +216,8 @@ public:
     if (!srcPtr) return Error(NoDataSet);
     auto dataSet = srcPtr->getDataSet();
     if (dataSet.size() == 0) return Error(EmptyDataSet);
+    // a model holds means of a point's values, and none of no values
+    if (dataSet.pointSize() == 0) return Error(SmallDim);
     if (dataSet.size() != get<kNumClusters>()) return Error(WrongNumInitial);
     mAlgorithm.setMeans(dataSet.getData());
     return OK();
