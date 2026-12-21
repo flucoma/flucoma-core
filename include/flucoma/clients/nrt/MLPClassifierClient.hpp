@@ -43,16 +43,28 @@ void to_json(nlohmann::json& j, const MLPClassifierData& data)
   j["labels"] = data.encoder;
 }
 
+// A classifier's JSON, as to_json writes it: its "mlp" and its encoder's
+// "labels", whose number is that of the network's outputs, as decodeOneHot()
+// reads one label for each. A classifier without a network or without labels
+// is unfitted, as clear() leaves it with its network's layers, and loads as an
+// unfitted classifier.
 bool check_json(const nlohmann::json& j, const MLPClassifierData&)
 {
-  return fluid::check_json(j, {"mlp", "labels"},
-                           {JSONTypes::OBJECT, JSONTypes::OBJECT});
+  if (!j.contains("mlp") || !j.contains("labels") ||
+      !algorithm::check_json(j.at("mlp"), algorithm::MLP()) ||
+      !algorithm::check_json(j.at("labels"), algorithm::LabelSetEncoder()))
+    return false;
+  index outputs = algorithm::outputsOfMLPJSON(j.at("mlp"));
+  index labels = j.at("labels").at("rows").get<index>();
+  return outputs == 0 || labels == 0 || outputs == labels;
 }
 
 void from_json(const nlohmann::json& j, MLPClassifierData& data)
 {
   data.mlp = j.at("mlp").get<algorithm::MLP>();
   data.encoder = j.at("labels").get<algorithm::LabelSetEncoder>();
+  if (data.mlp.size() == 0 || data.encoder.numLabels() == 0)
+    data.clear(); // an unfitted classifier, see check_json()
 }
 
 constexpr std::initializer_list<index> HiddenLayerDefaults = {3, 3};
