@@ -25,9 +25,7 @@ struct KMeansTraits
   using SourceRef = InputDataSetClientRef;
   static fluid::client::Result fitAndTransform(Client& c, SourceRef src,
                                                DataSetClientRef dst)
-  {
-    return c.fitTransform(src, dst);
-  }
+  { return c.fitTransform(src, dst); }
 };
 
 struct SKMeansTraits
@@ -36,9 +34,7 @@ struct SKMeansTraits
   using SourceRef = DataSetClientRef;
   static fluid::client::Result fitAndTransform(Client& c, SourceRef src,
                                                DataSetClientRef dst)
-  {
-    return c.fitEncode(src, dst);
-  }
+  { return c.fitEncode(src, dst); }
 };
 
 TEMPLATE_TEST_CASE("KMeans clients refuse to fit points of no values",
