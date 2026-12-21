@@ -212,17 +212,20 @@ inline bool check_json(const nlohmann::json& j, const KDTree&)
 }
 
 // The JSON of a KMeans or SKMeans, as to_json writes it: "rows" means of
-// "cols" values in "means". Their values may be none, as those of a model
-// fitted to points of no values are. An unfitted model, which has no means,
-// writes "means" as null: it loads as an unfitted model.
+// "cols" values in "means". An unfitted model, which has no means, writes
+// "means" as null: it loads as an unfitted model. A fitted model has at least
+// one value in each mean, as setMeans() asserts: like a KDTree, it compares
+// points by their values, and has nothing to compare of points of no values.
 inline bool checkMeansJSON(const nlohmann::json& j)
 {
   using fluid::impl::isIndexJSON, fluid::impl::isMatrixJSON;
   if (!j.contains("rows") || !j.contains("cols") || !j.contains("means") ||
       !isIndexJSON(j.at("rows")) || !isIndexJSON(j.at("cols")))
     return false;
-  return isMatrixJSON<double>(j.at("means"), j.at("rows").get<index>(),
-                              j.at("cols").get<index>());
+  index rows = j.at("rows").get<index>();
+  index cols = j.at("cols").get<index>();
+  if (rows > 0 && cols < 1) return false;
+  return isMatrixJSON<double>(j.at("means"), rows, cols);
 }
 
 inline bool check_json(const nlohmann::json& j, const KMeans&)

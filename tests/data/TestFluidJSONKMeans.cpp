@@ -96,18 +96,15 @@ TEMPLATE_TEST_CASE(
   CHECK_FALSE(fluid::algorithm::check_json(j, TestType()));
 }
 
-TEMPLATE_TEST_CASE("KMeans JSON may hold means of no values", "[KMeans]",
+TEMPLATE_TEST_CASE("KMeans JSON refuses means of no values", "[KMeans]",
                    KMeans, SKMeans)
 {
-  // as a model fitted to a DataSet of points of no values writes it
-  fluid::RealMatrix means(2, 0);
-  TestType          model;
-  model.setMeans(means);
-  json j = throughText(json(model));
-  REQUIRE(j["means"] == json::parse("[[],[]]"));
-  REQUIRE(fluid::algorithm::check_json(j, TestType()));
-  auto loaded = j.get<TestType>();
-  CHECK(loaded.initialized());
-  CHECK(loaded.size() == 2);
-  CHECK(loaded.dims() == 0);
+  // as a model fitted to a DataSet of points of no values would write it:
+  // setMeans() asserts that its means have values, so from_json mustn't be
+  // given these
+  auto j = GENERATE(json::parse(R"({"rows":2,"cols":0,"means":[[],[]]})"),
+                    json::parse(R"({"rows":2,"cols":0,"means":null})"),
+                    json::parse(R"({"rows":2,"cols":0,"means":[]})"));
+  CAPTURE(j.dump());
+  CHECK_FALSE(fluid::algorithm::check_json(j, TestType()));
 }
