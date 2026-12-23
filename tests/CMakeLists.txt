@@ -108,6 +108,7 @@ add_test_executable(TestNoveltySeg
   algorithms/public/TestNoveltySegmentation.cpp
 )
 add_test_executable(TestOnsetSeg algorithms/public/TestOnsetSegmentation.cpp)
+add_test_executable(TestSineExtraction algorithms/public/TestSineExtraction.cpp)
 add_test_executable(TestEnvelopeSeg algorithms/public/TestEnvelopeSegmentation.cpp)
 
 add_test_executable(TestEnvelopeGate algorithms/public/TestEnvelopeGate.cpp)
@@ -151,6 +152,7 @@ catch_discover_tests(TestFluidDataSet WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
 catch_discover_tests(TestNoveltySeg WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestOnsetSeg WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
+catch_discover_tests(TestSineExtraction WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestEnvelopeSeg WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestEnvelopeGate WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestTransientSlice WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")

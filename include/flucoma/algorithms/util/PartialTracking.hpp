@@ -116,10 +116,13 @@ public:
   }
 
 
-  vector<SinePeak> getActivePeaks(Allocator& alloc)
+  // Returns the peaks from minTrackLength - 1 frames ago, because by now it's
+  // known which of those partials last long enough. extraLatency can be 1, for
+  // one frame earlier, but only before prune() is called.
+  vector<SinePeak> getActivePeaks(Allocator& alloc, index extraLatency = 0)
   {
     vector<SinePeak> sinePeaks(0, alloc);
-    index            latencyFrame = mCurrentFrame - mMinTrackLength;
+    index latencyFrame = mCurrentFrame - mMinTrackLength - extraLatency;
     if (latencyFrame < 0) return sinePeaks;
     for (auto&& track : mTracks)
     {
