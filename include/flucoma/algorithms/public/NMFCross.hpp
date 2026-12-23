@@ -129,7 +129,7 @@ private:
         VectorXd::Index maxIndex{0};
         neighborhood.maxCoeff(&maxIndex);
         if (int(maxIndex) != halfSize)
-        { output(i, j) = H(i, j) * (1 - ((iteration + 1) / mIterations)); }
+        { output(i, j) = H(i, j) * (1 - ((iteration + 1.0) / mIterations)); }
         else
         {
           output(i, j) = H(i, j);
@@ -147,7 +147,7 @@ private:
     for (index k = 0; k < H.cols(); k++)
     {
       ArrayXd wCol = H.col(k).array() * energyInW.array();
-      output.col(k) = H.col(k) * (1 - ((iteration + 1) / mIterations));
+      output.col(k) = H.col(k) * (1 - ((iteration + 1.0) / mIterations));
       auto top = topC(wCol, size);
       for (auto t : top) { output(t, k) = H(t, k); }
     }
