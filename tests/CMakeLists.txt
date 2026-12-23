@@ -114,6 +114,7 @@ add_test_executable(TestEnvelopeGate algorithms/public/TestEnvelopeGate.cpp)
 
 add_test_executable(TestTransientSlice algorithms/public/TestTransientSlice.cpp)
 
+add_test_executable(TestChromaFilterBank algorithms/public/TestChromaFilterBank.cpp)
 add_test_executable(TestMLP algorithms/public/TestMLP.cpp)
 add_test_executable(TestKMeans algorithms/public/TestKMeans.cpp)
 add_test_executable(TestSKMeans algorithms/public/TestSKMeans.cpp)
@@ -159,6 +160,7 @@ catch_discover_tests(TestFluidSource WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestFluidSink WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestBufferedProcess WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 
+catch_discover_tests(TestChromaFilterBank WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestMLP WORKING_DIRECTORY "${CMAKE_BINARY_DIR}")
 catch_discover_tests(TestKMeans WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 catch_discover_tests(TestSKMeans) 
