@@ -424,7 +424,7 @@ public:
       auto outBuf = BufferAdaptor::Access(get<kOutputBuffer>().get());
       auto outSamps = outBuf.samps(0);
 
-      index numPoints = outSamps.size() / pointSize;
+      index numPoints = std::min(outSamps.size() / pointSize, k);
       if (numPoints <= 0)
         return; // c.reportError("FluidDataSet RT Query output buffer is too
                 // small for one point")
