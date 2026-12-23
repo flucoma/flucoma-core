@@ -424,7 +424,7 @@ public:
       auto outBuf = BufferAdaptor::Access(get<kOutputBuffer>().get());
       auto outSamps = outBuf.samps(0);
 
-      index numPoints = outSamps.size() / pointSize;
+      index numPoints = std::min(outSamps.size() / pointSize, k);
       if (numPoints <= 0)
         return; // c.reportError("FluidDataSet RT Query output buffer is too
                 // small for one point")
@@ -435,29 +435,35 @@ public:
       auto inputdata = inputDSpointer->getDataSet().getData();
       auto distances = sortedDistances(point, inputdata, c.allocator());
 
+      index numValid = 0;
+
       if (lookupDSpointer)
       {
         auto lookupDS = lookupDSpointer->getDataSet();
         auto ids = inputDSpointer->getDataSet().getIds();
 
-        auto lookupFn = [&lookupDS, ids, outSamps, pointSize,
-                         n = 0](auto p) mutable {
+        auto lookupFn = [&lookupDS, ids, outSamps, pointSize, n = 0,
+                         &numValid](auto p) mutable {
           auto id = ids[p.first];
           if (auto point = lookupDS.get(id); point.data() != nullptr)
+          {
             outSamps(Slice(n, pointSize)) <<= point;
-          n += pointSize;
+            n += pointSize;
+            numValid += 1;
+          }
         };
 
         std::for_each_n(distances.begin(), numPoints, lookupFn);
       }
       else
       {
+        numValid = numPoints;
         std::transform(distances.begin(), distances.begin() + numPoints,
                        outSamps.begin(),
                        [](auto p) { return std::sqrt(p.second); });
       }
 
-      mLastNumPoints = numPoints; // update valid number of point post successful query
+      mLastNumPoints = numValid; // update valid number of point post successful query
     }
 
     output[0](0) = mLastNumPoints; // outputs the number of points from the valid last querying
