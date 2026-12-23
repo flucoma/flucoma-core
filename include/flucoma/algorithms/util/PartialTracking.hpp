@@ -71,6 +71,7 @@ public:
     mTracks.clear();
     mPrevPeaks.clear();
     mPrevTracks.clear();
+    mPrevMethod = 0;
     mZetaA = 0;
     mZetaF = 0;
     mDelta = 0;
@@ -101,7 +102,11 @@ public:
     if (method == 0)
       assignGreedy(peaks, maxAmp, alloc);
     else
+    {
+      if (mPrevMethod == 0) restorePrevPeaks();
       assignMunkres(peaks, maxAmp, alloc);
+    }
+    mPrevMethod = method;
     mCurrentFrame++;
   }
 
@@ -140,6 +145,21 @@ private:
     using namespace std;
     mVarA = -pow(mZetaA, 2) * log((mDelta - 1) / (mDelta - 2));
     mVarF = -pow(mZetaF, 2) * log((mDelta - 1) / (mDelta - 2));
+  }
+
+  // assignMunkres goes on from the peaks of the last frame, which assignGreedy
+  // doesn't keep. After a change of method, get them from the active tracks
+  void restorePrevPeaks()
+  {
+    mPrevPeaks.clear();
+    mPrevTracks.clear();
+    for (auto& track : mTracks)
+    {
+      if (!track.active) continue;
+      mPrevPeaks.push_back(track.peaks.back());
+      mPrevPeaks.back().assigned = true;
+      mPrevTracks.push_back(track.trackId);
+    }
   }
 
   void assignMunkres(vector<SinePeak>& sinePeaks, double maxAmp,
@@ -317,7 +337,7 @@ private:
         // nBorn++;
         mTracks.push_back(SineTrack{vector<SinePeak>(1, peak, alloc),
                                     static_cast<int>(mCurrentFrame), -1, true,
-                                    true, mLastTrackId++});
+                                    true, ++mLastTrackId});
       }
     }
     // diying tracks
@@ -338,6 +358,7 @@ private:
   bool              mInitialized{false};
   vector<SinePeak>  mPrevPeaks;
   vector<index>     mPrevTracks;
+  index             mPrevMethod{0};
   //  Munkres           mMunkres;
   double mZetaA{0};
   double mVarA{0};
