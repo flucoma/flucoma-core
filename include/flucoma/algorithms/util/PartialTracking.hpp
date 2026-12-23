@@ -108,7 +108,7 @@ public:
   void prune()
   {
     auto iterator =
-        std::remove_if(mTracks.begin(), mTracks.end(), [&](SineTrack track) {
+        std::remove_if(mTracks.begin(), mTracks.end(), [&](const auto& track) {
           return (track.endFrame >= 0 &&
                   track.endFrame <= mCurrentFrame - mMinTrackLength);
         });
